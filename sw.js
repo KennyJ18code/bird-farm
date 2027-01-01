@@ -12,7 +12,7 @@
   If you change the game, bump the version number below.
   ================================================================
 */
-const VERSION = "bird-farm-v10-5";
+const VERSION = "bird-farm-v10-6";
 const FILES = [
   "./",
   "./index.html",

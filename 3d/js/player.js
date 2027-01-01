@@ -40,6 +40,17 @@ export function setLook(scene3, look) {
 // ================================================================
 //  FINGERS, MOUSE AND KEYS
 // ================================================================
+/* LETTING GO. A phone doesn't always tell us when a finger lifts: a message can slide down, somebody can
+   start talking and hide the arrows, or you might switch apps. Then you'd walk forever! So everything you
+   can HOLD goes in this list, and we keep checking that a finger is really still there. */
+const holds = [];        // { el: the button, off: what to do when you let go, n: how many fingers we think are on it }
+export function letGo() { for (const h of holds) h.off(); for (const k in keys) keys[k] = false; stick.jump = false; me.sprint = false; }
+function watchFingers() {
+  // e.touches is every finger on the screen right now, so it's always the truth
+  const look = (e) => { for (const h of holds) { let n = 0; for (const t of e.touches) if (h.el.contains(t.target)) n++; if (n < h.n()) h.off(); } };
+  for (const t of ["touchstart", "touchend", "touchcancel"]) addEventListener(t, look, { capture: true, passive: true });
+  addEventListener("blur", letGo); addEventListener("pagehide", letGo); document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
+}
 // on: { tap(x, y), rubStart(x, y) -> bird or null, rub(bird, distance), use(), view(), jump() }
 export function listen(cv, on) {
   const ids = new Map(), pad = document.getElementById("pad"), nub = document.getElementById("nub"), R = 52;
@@ -65,14 +76,14 @@ export function listen(cv, on) {
     if (q.walk) { stick.on = false; stick.x = stick.y = 0; pad.hidden = true; }
     if (e.type === "pointerup" && q.moved < 10 && performance.now() - q.t < 500) on.tap(q.x, q.y);
   };
-  arrows(on);
-  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  arrows(on); watchFingers(); holds.push({ el: cv, n: () => ids.size, off: () => { ids.clear(); if (pad3.kind === "stick") { stick.on = false; stick.x = stick.y = 0; } pad.hidden = true; } });
+  addEventListener("pointerup", up); addEventListener("pointercancel", up);
   cv.addEventListener("wheel", (e) => { me.zoom = clamp((me.zoom || 1) * (1 + Math.sign(e.deltaY) * 0.1), 0.6, 2); }, { passive: true });
   addEventListener("keydown", (e) => {
-    if (e.target.closest && e.target.closest("input, textarea")) return; const k = e.key.toLowerCase(); if (keys[k]) return; keys[k] = true;
+    if (e.target.closest && e.target.closest("input, textarea")) return; if (e.metaKey || e.ctrlKey) return; const k = e.key.toLowerCase(); if (keys[k]) return; keys[k] = true;
     if (k === " ") { e.preventDefault(); stick.jump = true; on.jump(); } if (k === "w" || k === "arrowup") { if (e.timeStamp - lastW < 300) me.sprint = true; lastW = e.timeStamp; } if (k === "e") on.use(); if (k === "v") on.view(); if (k.startsWith("arrow")) e.preventDefault();
   });
-  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; if (e.key === " ") stick.jump = false; }); addEventListener("blur", () => { for (const k in keys) keys[k] = false; stick.x = stick.y = 0; stick.on = false; pad.hidden = true; });
+  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; if (e.key === " ") stick.jump = false; if (e.key === "Meta") for (const k in keys) keys[k] = false; });
 }
 let lastW = -9e9;
 // The arrow pad. Slide your thumb around on it. Tap forward twice to sprint, and tap the middle to sneak.
@@ -86,14 +97,17 @@ function arrows(on) {
     if (now === "10" && first) { if (e.timeStamp - lastUp < 320 && !me.sneak) me.sprint = true; lastUp = e.timeStamp; } if (now !== was) { was = now; mark(w * 3 + c); } box.classList.toggle("fwd", w === 0);
   };
   const mark = (i) => cells.forEach((q, n) => { q.classList.toggle("on", n === i && i !== 4); if (n === 4) q.classList.toggle("sneaking", !!me.sneak); });
-  box.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; try { box.setPointerCapture(id); } catch (_) { /* fine */ } press(e, true); });
+  box.addEventListener("pointerdown", (e) => { e.preventDefault(); id = e.pointerId;      // (a new press always wins, so the arrows can never get jammed)
+    try { box.setPointerCapture(id); } catch (_) { /* fine */ } press(e, true); });
   box.addEventListener("pointermove", (e) => { if (e.pointerId === id) press(e, false); });
-  const off = (e) => { if (e.pointerId !== id) return; id = null; was = ""; stick.on = false; stick.x = stick.y = 0; box.classList.remove("fwd"); mark(-1); }; box.addEventListener("pointerup", off); box.addEventListener("pointercancel", off);
+  const off = () => { if (id === null) return; id = null; was = ""; stick.on = false; stick.x = stick.y = 0; box.classList.remove("fwd"); mark(-1); }, lift = (e) => { if (e.pointerId === id) off(); }; for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) addEventListener(t, lift, true);
+  box.addEventListener("contextmenu", (e) => e.preventDefault()); holds.push({ el: box, n: () => (id === null ? 0 : 1), off }); gone = () => { if (id !== null && !box.getClientRects().length) off(); };      // the arrows were hidden while you held them
   // hold the jump button down and you keep on hopping
-  const j = document.getElementById("btnJump"); j.addEventListener("pointerdown", (e) => { e.preventDefault(); stick.jump = true; on.jump(); }); for (const t of ["pointerup", "pointercancel", "pointerleave"]) j.addEventListener(t, () => { stick.jump = false; });
+  const j = document.getElementById("btnJump"), down = () => { stick.jump = false; }; j.addEventListener("pointerdown", (e) => { e.preventDefault(); stick.jump = true; on.jump(); }); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, down, true); j.addEventListener("pointerleave", down); holds.push({ el: j, n: () => 1, off: down });
 }
+let gone = () => {};
 function wish() {        // which way do you want to go? (x = sideways, y = forward)
-  let x = stick.x, y = -stick.y; if (keys.a || keys.arrowleft) x -= 1; if (keys.d || keys.arrowright) x += 1; if (keys.w || keys.arrowup) y += 1; if (keys.s || keys.arrowdown) y -= 1;
+  gone(); let x = stick.x, y = -stick.y; if (keys.a || keys.arrowleft) x -= 1; if (keys.d || keys.arrowright) x += 1; if (keys.w || keys.arrowup) y += 1; if (keys.s || keys.arrowdown) y -= 1;
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } return [x, y, Math.min(1, l)];
 }
 

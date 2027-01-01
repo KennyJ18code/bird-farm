@@ -347,3 +347,14 @@ body.visiting #btnMenu { display: none; }
 .three .flock-row-head > :last-child, .three .flock-status { color: #7a4a10 !important; } .three .buy.unlock { background: #8a5a30; }
 body:has(#birdBar:not([hidden])) .hint { display: none; }
 @media (max-width: 700px), (max-height: 480px) { .three .sheet .close { top: 6px; right: 8px; width: 40px; height: 40px; } .three .hint { top: calc(env(safe-area-inset-top, 0px) + 136px); } .three .seg { padding: 0 13px; height: 36px; } }
+/* ---------- Build mode: a big Done button that is always on top, and room for the arrows ---------- */
+.build-head { display: flex; align-items: center; gap: 12px; } .build-box .build-head p { flex: 1; text-align: left; }
+.build-done { flex: none; border: 0; border-radius: 12px; background: var(--barn); color: #fff; font: 900 18px/1 var(--font); min-height: 48px; padding: 0 20px; cursor: pointer; box-shadow: var(--bevel); }
+body.building .side { display: none; }
+@media (pointer: coarse) {
+  body.building.dpad-on .build-box { left: calc(env(safe-area-inset-left, 0px) + 222px); right: calc(env(safe-area-inset-right, 0px) + 14px); width: auto; transform: none; }
+}
+@media (pointer: coarse) and (max-height: 480px) { body.building.dpad-on .build-box { left: calc(env(safe-area-inset-left, 0px) + 178px); } }
+@media (pointer: coarse) and (orientation: portrait) { body.building.dpad-on .build-box { left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 226px); } }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) { body.building.dpad-on .build-box { bottom: calc(env(safe-area-inset-bottom, 0px) + 182px); } }
+@media (max-width: 700px), (max-height: 480px) { .build-done { min-height: 44px; font-size: 16px; padding: 0 16px; } }
