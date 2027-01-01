@@ -1,0 +1,11 @@
+These pictures are photos of real ground, rock and bark from Poly Haven
+(https://polyhaven.com). They are free for anyone to use (CC0).
+grass = leafy_grass, path = rocky_trail, cliff = rock_face_03, sand = coast_sand_01,
+forest = forest_leaves_02, boulder = rock_boulder_dry, bark = bark_brown_01,
+pine = pine_bark, palm = palm_bark. The colors were changed a little to fit the game.
+The "-bumps" pictures tell the light which way each tiny bump is facing.
+planks = wood_planks_grey, thatch = reed_roof_04, stones = coral_stone_wall, cloth = hessian_230, fern = fern_02.
+tufts = pictures of grass_medium_01 and grass_medium_02, made in Blender. scans = real rocks and plants
+in 3D: rock_moss_set_01, rock_moss_set_02, boulder_01, namaqualand_boulder_05, tree_stump_01.
+
+The .ktx2 files are the same pictures, squeezed so they take less of the iPad's memory. (The reader in lib/libktx_read.js is from KTX-Software by Khronos.) The jpg and webp files are the backup.

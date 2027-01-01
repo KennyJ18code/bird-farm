@@ -13,7 +13,7 @@ import * as THREE from "../lib/three.module.js";
 import { TAU, heightAt, clamp } from "./world.js";
 import { merge, tube, pushOut } from "./plants.js";
 import { shared } from "./land.js";
-import { tex, normalTex, planksCanvas, shinglesCanvas, strawCanvas, thatchCanvas, stoneWallCanvas, plainNoiseCanvas } from "./textures.js";
+import { photoOf, tex, normalTex, planksCanvas, shinglesCanvas, strawCanvas, thatchCanvas, stoneWallCanvas, plainNoiseCanvas } from "./textures.js";
 
 export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -30,20 +30,38 @@ function stepAside(m) {
       if (uCut.y > 0.0) { float q = distance(vCutW, cameraPosition) / uCut.y; if (fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > smoothstep(0.85, 1.25, q)) discard; }`);
   }; return m;
 }
+// Rock gets its picture pressed on from three sides (front, side and top) and blended, so it
+// never looks stretched, no matter how lumpy the rock is.
+export function threeSides(m, size, moss = 0) {
+  m.customProgramCacheKey = () => "three" + size + "," + moss;
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vP3, vN3;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvP3 = position; vN3 = normal;\n#ifdef USE_INSTANCING\nvP3 *= length(instanceMatrix[0].xyz);\n#endif");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec3 vP3, vN3; vec3 side3(){ vec3 w = pow(abs(normalize(vN3)), vec3(4.0)); return w / (w.x + w.y + w.z); }`)
+      .replace("#include <map_fragment>", `vec3 w3 = side3(), p3 = vP3 * ${size.toFixed(3)};
+      vec3 r3 = texture2D(map, p3.zy).rgb * w3.x + texture2D(map, p3.xz).rgb * w3.y + texture2D(map, p3.xy).rgb * w3.z, big3 = texture2D(map, p3.zy * 0.17).rgb * w3.x + texture2D(map, p3.xz * 0.17).rgb * w3.y + texture2D(map, p3.xy * 0.17).rgb * w3.z;
+      diffuseColor.rgb *= r3 * mix(vec3(1.0), big3 * 1.35, 0.6);${moss ? `
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.24, 0.06) * (0.5 + r3.g), smoothstep(0.35, 0.95, vN3.y + (big3.g - 0.6) * 1.6) * ${moss.toFixed(2)});      // moss on top` : ""}`)
+      .replace("#include <normal_fragment_maps>", `{ vec3 a3 = texture2D(normalMap, p3.zy).xyz * 2.0 - 1.0, b3 = texture2D(normalMap, p3.xz).xyz * 2.0 - 1.0, c3 = texture2D(normalMap, p3.xy).xyz * 2.0 - 1.0;
+      vec3 bend = vec3(0.0, a3.y, a3.x) * w3.x + vec3(b3.x, 0.0, b3.y) * w3.y + vec3(c3.xy, 0.0) * w3.z; normal = normalize(normal + (viewMatrix * vec4(bend, 0.0)).xyz * normalScale.x); }`);
+  }; return m;
+}
 export function materials() {
   if (M) return M;
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.85 }, o));
   const wood = planksCanvas("#b9a58c", 4, 9, 0.6), sh = shinglesCanvas("#a89c94"), st = strawCanvas(), th = thatchCanvas(), sw = stoneWallCanvas(), pl = plainNoiseCanvas("#d8d4cc", 0.035);
+  const rk = plainNoiseCanvas("#dcd7cc", 0.13, 5);
   M = {
-    wood: std({ map: tex(wood), normalMap: normalTex(wood, 1.6) }), shingle: std({ map: tex(sh), normalMap: normalTex(sh, 2.2) }),
-    straw: std({ map: tex(st), normalMap: normalTex(st, 1.6), roughness: 1 }), thatch: std({ map: tex(th), normalMap: normalTex(th, 2.4), roughness: 1 }),
-    stone: std({ map: tex(sw), normalMap: normalTex(sw, 2.4), roughness: 0.95 }), plain: std({ map: tex(pl), normalMap: normalTex(pl, 0.3), roughness: 0.75 }),
+    rock: threeSides(std({ ...(photoOf("boulder", 1024) || { map: tex(rk), normalMap: normalTex(rk, 2) }), roughness: 0.96 }), 0.36), leaf: std({ map: tex(pl), roughness: 0.9, side: THREE.DoubleSide }),
+    wood: std(photoOf("planks") || { map: tex(wood), normalMap: normalTex(wood, 1.6) }), shingle: std({ map: tex(sh), normalMap: normalTex(sh, 2.2) }),
+    straw: std({ map: tex(st), normalMap: normalTex(st, 1.6), roughness: 1 }), thatch: std({ ...(photoOf("thatch") || { map: tex(th), normalMap: normalTex(th, 2.4) }), roughness: 1 }),
+    stone: std({ ...(photoOf("stones") || { map: tex(sw), normalMap: normalTex(sw, 2.4) }), roughness: 0.95 }), plain: std({ map: tex(pl), normalMap: normalTex(pl, 0.3), roughness: 0.75 }),
     smooth: std({ roughness: 0.35 }), metal: std({ map: tex(pl), roughness: 0.38, metalness: 0.75 }), gold: std({ roughness: 0.24, metalness: 0.9, emissive: "#5a3a08", emissiveIntensity: 0.5 }),
-    cloth: std({ map: tex(pl), roughness: 1, side: THREE.DoubleSide }),
+    cloth: std({ ...(photoOf("cloth") || { map: tex(pl) }), roughness: 1, side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: "#bcd6e0", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.34, emissive: "#ffb65c", emissiveIntensity: 0, depthWrite: false }),
     glow: new THREE.MeshStandardMaterial({ vertexColors: true, color: "#ffffff", emissive: "#ffc069", emissiveIntensity: 0.4 }),
     water: new THREE.MeshStandardMaterial({ color: "#5aa6bd", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.82 }),
-    beam: stepAside(std({ map: tex(wood), normalMap: normalTex(wood, 1.6) })), lamp: stepAside(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffc069", emissiveIntensity: 0.4 })), lampTop: stepAside(std({ roughness: 0.4, metalness: 0.7 })),
+    beam: stepAside(std(photoOf("planks") || { map: tex(wood), normalMap: normalTex(wood, 1.6) })), lamp: stepAside(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffc069", emissiveIntensity: 0.4 })), lampTop: stepAside(std({ roughness: 0.4, metalness: 0.7 })),
     wire: std({ map: wireTex(), transparent: false, alphaTest: 0.35, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 }),
   };
   return M;

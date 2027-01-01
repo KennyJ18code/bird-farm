@@ -9,7 +9,8 @@
 import * as THREE from "../lib/three.module.js";
 import { seeded, clamp, lerp, smooth, TAU, HALF, heightAt, normalAt, maskAt, waterAt, forestAt, pathAt, FARM_SPOTS, SPOTS, POOLS, YARD_W, YARD_H, SEA, LAKE } from "./world.js";
 import { shared, GLSL_GRASS, GLSL_HEIGHT, isClear } from "./land.js";
-import { barkCanvas, leafCanvas, tex, normalTex, canvas, plainNoiseCanvas } from "./textures.js";
+import { threeSides } from "./kit.js";
+import { photoOf, scansOf, cardOf, barkCanvas, leafCanvas, tex, normalTex, canvas, plainNoiseCanvas } from "./textures.js";
 
 export const season = { uFall: { value: 0 }, uBare: { value: 0 }, uBloom: { value: 0 } };   // leaves turn orange, drop, or blossom
 
@@ -65,22 +66,30 @@ export function tube(points, radii, sides = 8, vScale = 0.5) {
 // away from a tuft it hops to the other side of you, where you can't see.
 export function makeGrass(scene, count, radius) {
   const R = seeded(5), g = new THREE.InstancedBufferGeometry(), pos = [], idx = [], BL = 5;
-  for (let b = 0; b < BL; b++) {
+  // Real grass! tufts.webp has four photos of real tufts. Each clump is three photos in a ring, leaning outward like a real tuft.
+  const real = cardOf("tufts", true), uvs = [];
+  if (real) for (const turn of [0, 2.2, 4.1]) { const c = Math.cos(turn), s = Math.sin(turn), o = pos.length / 4; for (const y of [0, 0.5, 1]) for (const x of [-0.5, 0, 0.5]) { const out = 0.1 + y * (0.3 + y * 0.28) - x * x * 0.5; pos.push(x * c + s * out, y, x * s - c * out, y); uvs.push(x + 0.5, y); } for (const q of [0, 1, 3, 4]) idx.push(o + q, o + q + 1, o + q + 3, o + q + 1, o + q + 4, o + q + 3); }
+  else for (let b = 0; b < BL; b++) {
     const a = R(TAU), r = R(0.02, 0.15), ox = Math.cos(a) * r, oz = Math.sin(a) * r, f = R(TAU), h = R(0.5, 1), w = R(0.0055, 0.0105), lean = R(0.12, 0.58), o = pos.length / 4;
     const dx = Math.cos(f), dz = Math.sin(f);
     for (const [y, k] of [[0, 1], [0.38, 0.92], [0.74, 0.6], [1, 0]]) for (const s of k ? [-1, 1] : [0]) pos.push(ox + dz * w * k * s + dx * lean * y * y * h, (y - lean * y * y * 0.3) * h, oz - dx * w * k * s + dz * lean * y * y * h, y);
     idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4, o + 3, o + 5, o + 4, o + 4, o + 5, o + 6);      // each blade bends over in a curve
   }
+  if (real) g.setAttribute("aUv", new THREE.Float32BufferAttribute(uvs, 2));
   g.setAttribute("aPos", new THREE.Float32BufferAttribute(pos, 4)); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array((pos.length / 4) * 3), 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array((pos.length / 4) * 3).fill(0.577), 3)); g.setIndex(idx);
   const inst = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) inst.set([R(0, radius * 2), R(0, radius * 2), R(TAU) + (i % 20 < 9 ? 10 : 0), R()], i * 4);      // (+10 means: one of the extra tufts that stay close to you)
   g.setAttribute("aInst", new THREE.InstancedBufferAttribute(inst, 4)); g.instanceCount = count;
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  if (real) mat.defines = { TUFTS: 1 };
   const yards = Object.values(FARM_SPOTS).map((f) => new THREE.Vector4(f.x, f.z, YARD_W / 2, YARD_H / 2));
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uYards: { value: yards }, uRadius: { value: radius } });
+    Object.assign(s.uniforms, shared, { uTuft: { value: real }, uYards: { value: yards }, uRadius: { value: radius } });
     s.vertexShader = s.vertexShader.replace("#include <common>", /* glsl */`#include <common>
       attribute vec4 aPos, aInst; uniform vec3 uCam; uniform float uTime, uWind, uRadius; uniform vec4 uYards[4]; varying float vT; varying vec2 vP; varying float vSeed;
+      #ifdef TUFTS
+      attribute vec2 aUv; varying vec2 vU; varying float vFar, vBare;
+      #endif
       ${GLSL_HEIGHT} uniform sampler2D uNoise, uClear;`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);")
       .replace("#include <begin_vertex>", /* glsl */`
@@ -92,7 +101,16 @@ export function makeGrass(scene, count, radius) {
       for (int i = 0; i < 4; i++) { vec2 d = abs(p2 - uYards[i].xy) - uYards[i].zw; tall = mix(tall * 0.34, tall, smoothstep(-0.8, 1.2, max(d.x, d.y))); }
       tall *= mix(0.6, 1.0, smoothstep(0.35, 0.9, mk.a)) * keep * smoothstep(rad, rad * 0.68, dist);
       float cs = cos(aInst.z), sn = sin(aInst.z); vec3 q = aPos.xyz; q.xz = mat2(cs, -sn, sn, cs) * q.xz;
+      #ifdef TUFTS
+      float bare = smoothstep(0.12, 0.45, max(mk.r, max(mk.g, mk.b))); tall = max(tall, 0.17 * bare) * step(0.03, tall) * step(bare * 0.55, fract(aInst.w * 53.0));      // tufts on bare dirt stand up, so they don't look like stickers
+      float wild = 0.0; for (int i = 0; i < 4; i++) { vec2 d = abs(p2 - uYards[i].xy) - uYards[i].zw; wild += 1.0 - smoothstep(-0.8, 1.2, max(d.x, d.y)); } wild = 1.0 - min(wild, 1.0);
+      float pick = fract(aInst.w * 37.0 + n2 * 1.7), cell = pick < mix(0.93, 0.5, wild) ? 0.0 : pick < mix(1.1, 0.78, wild) ? 1.0 : pick < 0.93 ? 2.0 : 3.0;
+      if (bare > 0.35) { cell = pick < 0.35 ? 1.0 : pick < 0.6 ? 2.0 : 3.0; tall *= 1.5; }
+      vU = (vec2(mix(0.004, 0.996, aUv.x), mix(0.006, 0.994, aUv.y)) + vec2(mod(cell, 2.0), 1.0 - floor(cell * 0.5))) * 0.5; vFar = dist; vBare = bare;
+      q.xz *= (0.24 + tall * 1.1) * (1.0 - bare * 0.5) * (0.8 + 0.4 * fract(aInst.w * 91.0)) * (1.0 + dist * 0.04); q.y *= tall * 1.75 + 0.03 * step(0.03, tall);
+      #else
       q.xz *= (0.7 + tall) * (1.0 + dist * 0.085); q.y *= tall;
+      #endif
       float gust = texture2D(uNoise, p2 * 0.012 - uTime * vec2(0.035, 0.02)).r;
       float sway = (sin(uTime * 2.1 + p2.x * 0.7 + p2.y * 0.5 + aInst.z) * 0.25 + (gust - 0.35) * 2.2) * uWind * aPos.w * aPos.w * tall * 0.55;
       q.xz += vec2(0.85, 0.5) * sway; q.y -= abs(sway) * 0.25;
@@ -100,10 +118,19 @@ export function makeGrass(scene, count, radius) {
       vec2 away = p2 - c2; float al = length(away); q.xz += away / max(al, 0.01) * smoothstep(0.9, 0.1, al) * aPos.w * tall * 0.5;
       vec3 transformed = vec3(p2.x, landH(p2) - 0.02, p2.y) + q; if (tall < 0.03) transformed = vec3(0.0, -99.0, 0.0);
       vT = aPos.w; vP = p2; vSeed = aInst.w;`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vT; varying vec2 vP; varying float vSeed; uniform float uSnow; ${GLSL_GRASS}`)
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vT; varying vec2 vP; varying float vSeed; uniform float uSnow;
+#ifdef TUFTS
+uniform sampler2D uTuft; varying vec2 vU; varying float vFar, vBare;
+#endif
+${GLSL_GRASS}`)
       .replace("#include <map_fragment>", /* glsl */`
       vec3 gc = grassTint(vP) * (0.82 + 0.34 * texture2D(uNoise, vP * 0.008 + 0.5).g);
       gc *= mix(0.5, 1.5, vT) * (0.78 + 0.44 * vSeed); gc = mix(gc, vec3(0.42, 0.36, 0.17) * (0.5 + 0.6 * vT), step(0.86, vSeed) * 0.55 * vT);      // a few dry, yellow ones
+      #ifdef TUFTS
+      vec4 tx = texture2D(uTuft, vU); if (tx.a < mix(0.42, 0.16, smoothstep(3.0, 16.0, vFar))) discard;
+      vec3 real = tx.rgb / vec3(0.056, 0.060, 0.014); real = mix(vec3(dot(real, vec3(0.4, 0.5, 0.1))), real, 0.4); real = mix(vec3(1.0), real, 0.75);      // the photo's own light and dark, in our grass colors
+      gc = grassTint(vP) * (0.82 + 0.34 * texture2D(uNoise, vP * 0.008 + 0.5).g) * mix(clamp(real, 0.3, 2.6), clamp(real, 0.3, 1.15) * vec3(0.74, 0.66, 0.7), vBare) * mix(0.9, 1.15, vT) * (0.86 + 0.28 * vSeed);
+      #endif
       diffuseColor.rgb = mix(gc, vec3(0.86, 0.9, 0.96), uSnow * smoothstep(0.1, 0.9, vT + 0.25));`)
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
@@ -216,8 +243,8 @@ export function growTree(kind, seed, size = 1) {
   const W = merge(wood), farW = tube([V3(0, -0.4, 0), V3(0, H * 0.55, 0)], [r, r * 0.5], 5);
   return { wood: W, leaves, far: farG, farWood: farW, r: r * 1.1, H };
 }
-export function leafMaterial(kind, tint = "#ffffff") {
-  const t = tex(leafCanvas(kind), { repeat: kind === "pine" }); t.anisotropy = 4;
+export function leafMaterial(kind, tint = "#ffffff", real = null) {
+  const t = real || tex(leafCanvas(kind), { repeat: kind === "pine" }); t.anisotropy = 4;
   const evergreen = kind === "pine" || kind === "palm";
   const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, color: tint });
   m.alphaToCoverage = true;      // soft leaf edges
@@ -239,7 +266,7 @@ export function leafMaterial(kind, tint = "#ffffff") {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFall, uBare, uBloom, uSnow, uSunGlow; uniform vec3 uSun, uSunColor; varying float vTree; varying vec3 vWp; varying float vUp;")
       .replace("#include <map_fragment>", /* glsl */`#include <map_fragment>
       { vec2 tx = vMapUv * 256.0; float mip = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))))); diffuseColor.a *= 1.0 + mip * 0.28; }
-      { float close = smoothstep(2.6, 4.6, distance(vWp, cameraPosition)); if (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.98, 78.23))) * 43758.5) > close) diffuseColor.a = 0.0; }      // leaves right in front of the camera fade away
+      { float close = smoothstep(2.6, 4.6, distance(vWp, cameraPosition)); if (close < 0.4 || fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584)))) > close) diffuseColor.a = 0.0; }      // leaves right in front of the camera fade away
       ${evergreen ? "" : `float turn = clamp(uFall * 1.5 - vTree * 0.5, 0.0, 1.0); float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
       vec3 fallC = mix(vec3(1.0, 0.62, 0.1), vec3(0.95, 0.2, 0.06), fract(vTree * 7.3)); fallC = mix(fallC, vec3(0.75, 0.42, 0.16), step(0.72, fract(vTree * 3.1)));
       diffuseColor.rgb = mix(diffuseColor.rgb, fallC * lum * 3.1, turn);
@@ -273,7 +300,7 @@ export function makeForest(scene, quality) {
   const KINDS = ["oak", "birch", "pine", "apple", "willow", "palm"], R = seeded(321), group = new THREE.Group(); group.name = "forest";
   const types = [], mats = {};
   for (const k of KINDS) {
-    const bc = barkCanvas(k === "apple" || k === "willow" ? "oak" : k), wood = new THREE.MeshStandardMaterial({ map: tex(bc), normalMap: normalTex(bc, 2.5), roughness: 0.95 });
+    const bn = k === "apple" || k === "willow" ? "oak" : k, wood = new THREE.MeshStandardMaterial({ ...(photoOf(bn === "oak" ? "bark" : bn) || ((bc) => ({ map: tex(bc), normalMap: normalTex(bc, 2.5) }))(barkCanvas(bn))), roughness: 0.95 });      // a photo of real bark (birch bark is painted)
     const leaf = leafMaterial(k); mats[k] = { wood, leaf, depth: leafDepth(leaf) };
     for (let v = 0; v < (k === "oak" || k === "pine" ? 3 : 2); v++) types.push({ kind: k, ...growTree(k, 100 + types.length * 17), spots: [] });
   }
@@ -373,8 +400,12 @@ export function makeSmallThings(scene, quality, mats) {
   // ferns
   const fernLeaf = leafMaterial("palm", "#8fbf6a"), fern = (() => { const ps = []; for (let i = 0; i < 9; i++) { const g = new THREE.PlaneGeometry(1, 0.34, 4, 1), p = g.attributes.position, a = (i / 9) * TAU + R(0.3), cs = Math.cos(a), sn = Math.sin(a), L = R(0.55, 0.8); for (let k = 0; k < p.count; k++) { const t = p.getX(k) + 0.5, w = p.getY(k); p.setXYZ(k, cs * t * L - sn * w, Math.sin(t * 2.3) * L * 0.55, sn * t * L + cs * w); } paint(g, "#ffffff"); g.computeVertexNormals(); const nn = g.attributes.normal; for (let k = 0; k < nn.count; k++) nn.setXYZ(k, cs * 0.3, 0.9, sn * 0.3); ps.push(g); } return add(merge(ps), fernLeaf, { max: 45 }); })();
   // rocks
-  const rc = plainNoiseCanvas("#8d8a83", 0.35, 5), rockMat = new THREE.MeshStandardMaterial({ map: tex(rc), normalMap: normalTex(rc, 1.5), roughness: 0.9 }); mats.rock = rockMat;
-  const rocks = [1, 2, 3].map((s) => add(rockGeometry(s * 7), rockMat, { shadow: true, max: 130, color: true }));
+  const rc = plainNoiseCanvas("#8d8a83", 0.35, 5), real = scansOf("rock"), rockMat = real.length ? threeSides(new THREE.MeshStandardMaterial({ ...photoOf("boulder"), color: "#c9c2b6", roughness: 0.95 }), 0.5, 0.75) : new THREE.MeshStandardMaterial({ map: tex(rc), normalMap: normalTex(rc, 1.5), roughness: 0.9 }); mats.rock = rockMat;
+  const rocks = (real.length ? [...real, ...scansOf("boulder")] : [1, 2, 3].map((s) => rockGeometry(s * 7))).map((g) => add(g, rockMat, { shadow: true, max: 130, color: true }));
+  const stumps = scansOf("stump").map((g) => add(g, threeSides(new THREE.MeshStandardMaterial({ ...photoOf("bark"), roughness: 1 }), 1.1, 0.6), { shadow: true, max: 80 }));
+  // Scanned ferns. They have lots of triangles, so they are only used close to you. Farther away you see the simple fern.
+  const leafy = (kind, tint, o) => { const t = cardOf(kind, false); if (!t) return []; const m = leafMaterial("palm", tint, t); return scansOf(kind).map((g) => { paint(g, "#ffffff"); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const v = V3(n.getX(i) * 0.5, Math.abs(n.getY(i)) * 0.5 + 0.7, n.getZ(i) * 0.5).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return add(g, m, o); }); };
+  const NEAR = 15, ferns = leafy("fern", "#d8f0b8", { max: NEAR }); if (ferns.length) { fern.min = NEAR * quality.small; fern.spots.push = function (s) { ferns[this.length % ferns.length].spots.push(s); return Array.prototype.push.call(this, s); }; }
   // mushrooms
   const cap = new THREE.SphereGeometry(0.11, 10, 6, 0, TAU, 0, Math.PI * 0.55).scale(1, 0.75, 1).translate(0, 0.13, 0), stalk = new THREE.CylinderGeometry(0.028, 0.042, 0.16, 7).translate(0, 0.07, 0), dots = [0, 1, 2, 3, 4].map((i) => new THREE.SphereGeometry(0.016, 5, 4).translate(Math.cos(i * 1.3) * 0.066, 0.187 - (i % 2) * 0.014, Math.sin(i * 1.3) * 0.066));
   const shroom = add(merge([paint(cap, "#b8341f"), paint(stalk, "#e9dfc8"), ...dots.map((d) => paint(d, "#fff6e6"))].map((g) => g.index ? g : g)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), { max: 30 });
@@ -389,9 +420,9 @@ export function makeSmallThings(scene, quality, mats) {
     const x = R(-HALF + 5, HALF - 5), z = R(-HALF + 5, HALF - 5); if (!ok(x, z)) continue;
     const f = maskAt(x, z, 2), gr = maskAt(x, z, 3), ny = normalAt(x, z).y, h = heightAt(x, z), dMeadow = Math.hypot(x - 112, z + 92);
     if (gr > 0.6 && f < 0.3 && R() < 0.5 + 0.5 * smooth(90, 40, dMeadow)) { const k = Math.floor(R(4)); for (let q = 0; q < 3 + 4 * smooth(100, 50, dMeadow); q++) { const a = x + R(-3, 3), b = z + R(-3, 3); if (ok(a, b)) put(flowers[k], a, b, R(0.8, 1.25)); } }
-    else if (f > 0.25 && ny > 0.8) { const q = R(); if (q < 0.5) put(fern, x, z, R(0.8, 1.5)); else if (q < 0.66) { for (let m = 0; m < 4; m++) put(shroom, x + R(-0.5, 0.5), z + R(-0.5, 0.5), R(0.6, 1.5)); } else if (q < 0.72) put(logs, x, z, R(0.8, 1.3), 0.05, 0.9); else if (q < 0.85) put(bushes[i % 2], x, z, R(0.7, 1.4), 0.1); }
+    else if (f > 0.25 && ny > 0.8) { const q = R(); if (stumps.length && R() < 0.03) put(stumps[0], x + 2, z, R(0.5, 0.85), 0.12, 0.8); if (q < 0.5) put(fern, x, z, R(0.9, 1.7)); else if (q < 0.66) { for (let m = 0; m < 4; m++) put(shroom, x + R(-0.5, 0.5), z + R(-0.5, 0.5), R(0.6, 1.5)); } else if (q < 0.72) put(logs, x, z, R(0.8, 1.3), 0.05, 0.9); else if (q < 0.85) put(bushes[i % 2], x, z, R(0.7, 1.4), 0.1); }
     else if (R() < 0.1 && gr > 0.3) put(bushes[i % 2], x, z, R(0.7, 1.5), 0.1);
-    if (R() < 0.05 + smooth(0.95, 0.8, ny) * 0.35) { const s = R() < 0.12 ? R(1.2, 2.6) : R(0.2, 0.8); put(rocks[i % 3], x, z, s, s * 0.25, 1, R(0.7, 1.2)); if (s > 0.9) addSolid(x, z, s * 0.85); }
+    if (R() < 0.05 + smooth(0.95, 0.8, ny) * 0.35) { const s = R() < 0.12 ? R(1.2, 2.6) : R(0.2, 0.8); put(rocks[i % rocks.length], x, z, s, s * 0.25, 1, R(0.7, 1.2)); if (s > 0.9) addSolid(x, z, s * 0.85); }
     void h;
   }
   // around each farm's fence, and along the water
@@ -402,13 +433,13 @@ export function makeSmallThings(scene, quality, mats) {
   const last = V3(1e9, 0, 0);
   group.update = (cam, force) => {
     if (!force && Math.hypot(cam.x - last.x, cam.z - last.z) < 5) return; last.copy(cam);
-    for (const k of kinds) { let n = 0; for (const s of k.spots) { const dx = s.x - cam.x, dz = s.z - cam.z; if (dx * dx + dz * dz < k.max * k.max && !isClear(s.x, s.z)) { k.mesh.setMatrixAt(n, s.m); if (k.color) k.mesh.setColorAt(n, s.c); n++; } } k.mesh.count = n; k.mesh.visible = n > 0; k.mesh.instanceMatrix.needsUpdate = true; if (k.color) k.mesh.instanceColor.needsUpdate = true; }
+    for (const k of kinds) { let n = 0; for (const s of k.spots) { const dx = s.x - cam.x, dz = s.z - cam.z; if (dx * dx + dz * dz < k.max * k.max && !(k.min && dx * dx + dz * dz < k.min * k.min) && !isClear(s.x, s.z)) { k.mesh.setMatrixAt(n, s.m); if (k.color) k.mesh.setColorAt(n, s.c); n++; } } k.mesh.count = n; k.mesh.visible = n > 0; k.mesh.instanceMatrix.needsUpdate = true; if (k.color) k.mesh.instanceColor.needsUpdate = true; }
   };
   group.kinds = kinds;
   return group;
 }
 export const QUALITY = {
-  low:  { grass: 9000, grassR: 17, treeNear: 30, treeFar: 260, small: 0.7, shadow: 1024, dpr: 1.25, shadowR: 24 },
-  mid:  { grass: 22000, grassR: 24, treeNear: 48, treeFar: 420, small: 1, shadow: 2048, dpr: 1.5, shadowR: 34 },
-  high: { grass: 42000, grassR: 31, treeNear: 75, treeFar: 700, small: 1.35, shadow: 2048, dpr: 2, shadowR: 44 },
+  low:  { grass: 9000, grassR: 17, treeNear: 30, treeFar: 260, small: 0.7, shadow: 1024, dpr: 1.25, shadowR: 24, shade: true, beams: false },
+  mid:  { grass: 22000, grassR: 24, treeNear: 48, treeFar: 420, small: 1, shadow: 2048, dpr: 1.5, shadowR: 34, shade: true, beams: true },
+  high: { grass: 42000, grassR: 31, treeNear: 75, treeFar: 700, small: 1.35, shadow: 2048, dpr: 2, shadowR: 44, shade: true, beams: true },
 };

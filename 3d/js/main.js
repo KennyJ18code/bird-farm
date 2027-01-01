@@ -7,6 +7,8 @@
     2. moves you, the birds, and everything else
     3. takes one picture of it all
 */
+import { loadPhotos } from "./textures.js";
+import { makeShine } from "./shine.js";
 import * as THREE from "../lib/three.module.js";
 import { buildLand, heightAt, normalAt, waterAt, clamp, lerp, damp, smooth, FARM_SPOTS, SPOTS, YARD_W, YARD_H, TAU } from "./world.js";
 import { makeLand, makeSky, makeWater, shared, lightAt } from "./land.js";
@@ -42,7 +44,7 @@ export const world = { scene: null, cam: null, renderer: null, houses: {}, locks
 // ---------- Build the world, one piece at a time, so the page can say how it's going ----------
 const say = async (t, n) => { $("loadText").textContent = t; $("loadFill").style.width = n + "%"; await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 250); }); };      // (the second timer keeps things loading if you peek at another app)
 await say("Shaping the hills…", 5); buildLand();
-const Q = QUALITY[q.get("q")] || QUALITY[touch ? "mid" : "high"];
+const Q = QUALITY[q.get("q")] || QUALITY[touch ? "mid" : "high"]; await loadPhotos(Q === QUALITY.low);
 const renderer = (world.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: "high-performance" }));
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.13; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true; renderer.setClearColor("#000000", 0);
 const scene3 = (world.scene = new THREE.Scene()), cam = (world.cam = new THREE.PerspectiveCamera(62, 1, 0.08, 4200)); scene3.fog = new THREE.FogExp2("#bcdcee", 0.0019);
@@ -83,6 +85,7 @@ me.onStep = (x, z, face, side, wet) => { if (wet) { for (let i = 0; i < 5; i++) 
 //  FITTING THE SCREEN, AND RUNNING SMOOTHLY
 // ================================================================
 const LEVELS = [1, 0.85, 0.72, 0.6, 0.5];          // if it's running slowly, draw a little less sharply
+const shine = (world.shine = q.get("plain") === null ? makeShine(renderer, scene3, cam, shared.uSun, shared.uSunColor) : null);
 function fit() { const d = Math.min(devicePixelRatio || 1, Q.dpr) * LEVELS[world.level]; renderer.setPixelRatio(d); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 G3.onResize = fit; fit(); addEventListener("resize", fit);
 let slow = 0, fast = 0; function tune(ms) { if (document.hidden) return; if (ms > 27) slow++; else if (ms < 18) fast++; if (slow + fast < 90) return; if (slow > 60 && world.level < LEVELS.length - 1) { world.level++; if (world.level === 2) grass.geometry.instanceCount = Math.round(Q.grass * 0.6); if (world.level === 4) { sun.castShadow = false; } fit(); } slow = fast = 0; }
@@ -183,7 +186,7 @@ function seasons(dt) { const s = SEASONS[seasonIndex()].id, k = seas.ready ? Mat
 function light() {
   const gray = (weatherNow() === "clear" ? 0 : 1) * weather.amount * (isStorming() ? 1.1 : 0.92), L = lightAt(game.time, Math.min(1, gray)), night = L.night; shared.uSkyTop.value.copy(L.top); shared.uSkyLow.value.copy(L.low); shared.uSun.value.copy(L.sunDir); shared.uMoon.value.copy(L.moonDir); shared.uSunColor.value.copy(L.sun); shared.uNight.value = night; shared.uSunGlow.value = (1 - night) * (1 - gray * 0.8); shared.uCloud.value = damp(shared.uCloud.value, 0.45 + gray * 0.5, 1, 0.02); scene3.fog.color.copy(L.low); scene3.fog.density = 0.0019 + gray * 0.004; hemi.color.copy(L.low).lerp(moonGlow, night * 0.75); hemi.groundColor.lerp(indoors() ? warmFloor : grassGlow, 0.1); world.inK = (world.inK || 0) + ((indoors() ? 1 : 0) - (world.inK || 0)) * 0.08; hemi.intensity = (L.amb * 1.4 + night * 1.25) * (1 + world.inK * 0.45); scene3.environmentIntensity = L.amb * 0.5; nightGlow();
   const d = night > 0.5 ? L.moonDir : L.sunDir, R = Q.shadowR, t = (2 * R) / Q.shadow, cx = Math.round((cam.position.x - Math.sin(me.yaw) * R * 0.55) / t / 4) * t * 4, cz = Math.round((cam.position.z - Math.cos(me.yaw) * R * 0.55) / t / 4) * t * 4; sun.target.position.set(cx, heightAt(cx, cz), cz); sun.position.copy(sun.target.position).addScaledVector(d, 130); sun.color.copy(L.sun); sun.intensity = L.power;
-  const B = world.houses[game.farm], A = B.at(B.N.lamp.x, B.N.lamp.y - 0.3, B.N.lamp.z), h = world.home; const inB = B.local(me.x, me.z), hm = Math.hypot(me.x - h.x, me.z - h.z) < 18; lampA.position.copy(A); const inH = Math.abs(inB[0]) < B.H.w / 2 && inB[1] < 0.2 && inB[1] > -B.H.d; lampA.intensity = Math.max(night * 9, inH ? 4 : 0); lampA.distance = Math.max(9, B.H.w * 1.5); const fairP = world.places.fair, party = partying() && Math.hypot(me.x - fairP.x, me.z - fairP.z) < 70; lampB.color.set(party ? "#ffb060" : lampA.color); lampB.distance = party ? 34 : 15; lampB.position.copy(party ? fairP.at(0, 5.5, 9) : hm ? h.at(0, 2.5, -3.6) : world.places.redbarn.at(0, 3, -6)); lampB.intensity = party ? 90 : Math.max(night * 11, hm || Math.hypot(me.x - world.places.redbarn.x, me.z - world.places.redbarn.z) < 16 ? 5 : 0); return { night, L };
+  const B = world.houses[game.farm], A = B.at(B.N.lamp.x, B.N.lamp.y - 0.3, B.N.lamp.z), h = world.home; const inB = B.local(me.x, me.z), hm = Math.hypot(me.x - h.x, me.z - h.z) < 18; lampA.position.copy(A); const inH = Math.abs(inB[0]) < B.H.w / 2 && inB[1] < 0.2 && inB[1] > -B.H.d; lampA.intensity = Math.max(night * 9, inH ? 9 : 0); lampA.distance = Math.max(9, B.H.w * 1.5); const fairP = world.places.fair, party = partying() && Math.hypot(me.x - fairP.x, me.z - fairP.z) < 70; lampB.color.set(party ? "#ffb060" : lampA.color); lampB.distance = party ? 34 : 15; lampB.position.copy(party ? fairP.at(0, 5.5, 9) : hm ? h.at(0, 2.5, -3.6) : world.places.redbarn.at(0, 3, -6)); lampB.intensity = party ? 90 : Math.max(night * 11, hm || Math.hypot(me.x - world.places.redbarn.x, me.z - world.places.redbarn.z) < 16 ? 5 : 0); return { night, L };
 }
 export const incEggs = (B, st, dt) => { const M = B.inc.eggs; st.incubator.forEach((e, i) => { let o = M.get(e); if (!o) { o = makeEgg(e.breed, e.egg); B.inc.g.add(o); M.set(e, o); } const n = Math.max(3, st.incubator.length), a = (i / n) * TAU, r = n > 5 ? 0.15 : 0.11, w = eggReady(e) || (e.crack || 0) > 0 ? Math.sin(shared.uTime.value * 18 + i) * 0.16 * (Math.sin(shared.uTime.value * 1.3 + i * 2) > 0.2 ? 1 : 0.1) : 0; o.position.set(Math.cos(a) * r, 0.19, Math.sin(a) * r * 0.84); o.rotation.set(1.35 + w, a * 2, w); o.visible = !e.baby; }); for (const [e, o] of M) if (!st.incubator.includes(e)) { B.inc.g.remove(o); M.delete(e); } void dt; };
 
@@ -207,7 +210,7 @@ function step(dt) {
   nearT -= dt; if (nearT <= 0) { nearT = 0.12; safely("near", () => { gather(); nearest(on); }); }
   // pictures for the menus, then the big picture
   let n = ctx3.loading ? 0 : 2; while (n-- > 0 && photoJobs.length) { const first = photoJobs.findIndex((q) => q.cv.id === "portrait"), j = photoJobs.splice(Math.max(0, first), 1)[0]; if (!j.cv.isConnected && j.cv.id !== "portrait" && photoJobs.length > 30) continue; if (hasPhoto(j.key)) photoDone(j); else snap(j); } if (cardBird) { world.cardT = (world.cardT || 0) - dt; if (world.cardT <= 0) { world.cardT = 0.5; drawPortrait(portraitEl, Object.assign({}, cardBird), 190, 160); } }
-  if (close3.on) { updateCloseup(dt); closeupLight(); renderer.render(close3.scene, close3.cam); } else renderer.render(scene3, cam);
+  if (close3.on) { updateCloseup(dt); closeupLight(); renderer.render(close3.scene, close3.cam); } else if (shine && world.level < 4) shine.draw({ shade: Q.shade && world.level < 3, glow: true, beams: Q.beams && world.level < 2 }, shared.uSunGlow.value * (1 - world.inK)); else renderer.render(scene3, cam);      // (see shine.js)
   // soft leaf edges leave see-through dots in the picture. Fill them in, so the web page behind the game can't peek out
   { const gl = renderer.getContext(); gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); gl.colorMask(true, true, true, true); }
   if (fx.flyers.length) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, worldCanvas.width, worldCanvas.height); drawFlyers(ctx); flew = true; } else if (flew) { flew = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, worldCanvas.width, worldCanvas.height); } if (openSheet === hatchSheet) drawHatchSlots(); if (candleEgg) drawCandle();

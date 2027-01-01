@@ -12,7 +12,7 @@
   If you change the game, bump the version number below.
   ================================================================
 */
-const VERSION = "birdfarm3d-v2-3";
+const VERSION = "birdfarm3d-v2-4";
 const FONTS = "birdfarm3d-fonts";
 const FILES = [
   "./",
@@ -61,6 +61,8 @@ const FILES = [
   "./js/textures.js",
   "./js/world.js",
   "./js/taps.js",
+  "./js/squeeze.js", "./js/shine.js", "./lib/libktx_read.js", "./lib/libktx_read.wasm", "./tex/scans.json", "./tex/scans.bin",
+  "./tex/bark-bumps.ktx2", "./tex/bark.ktx2", "./tex/boulder-bumps.ktx2", "./tex/boulder.ktx2", "./tex/cliff-bumps.ktx2", "./tex/cliff.ktx2", "./tex/cloth-bumps.ktx2", "./tex/cloth.ktx2", "./tex/fern.ktx2", "./tex/ground-cliff-bumps.ktx2", "./tex/ground-cliff.ktx2", "./tex/ground-forest-bumps.ktx2", "./tex/ground-forest.ktx2", "./tex/ground-grass-bumps.ktx2", "./tex/ground-grass.ktx2", "./tex/ground-path-bumps.ktx2", "./tex/ground-path.ktx2", "./tex/ground-sand-bumps.ktx2", "./tex/ground-sand.ktx2", "./tex/palm-bumps.ktx2", "./tex/palm.ktx2", "./tex/pine-bumps.ktx2", "./tex/pine.ktx2", "./tex/planks-bumps.ktx2", "./tex/planks.ktx2", "./tex/stones-bumps.ktx2", "./tex/stones.ktx2", "./tex/thatch-bumps.ktx2", "./tex/thatch.ktx2", "./tex/tufts.ktx2",
 ];
 
 // Save every game file (straight from the internet, never an old leftover copy)

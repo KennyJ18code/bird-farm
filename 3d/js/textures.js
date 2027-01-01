@@ -1,15 +1,17 @@
 /*
   ================================================================
-   textures.js — EVERY SURFACE IS PAINTED BY CODE
+   textures.js — WHAT EVERY SURFACE LOOKS LIKE
   ================================================================
-  There are no picture files in this game. Grass, bark, feathers, wood
-  and rocks are all drawn here, stroke by stroke, when the game starts.
+  The game has photos of real grass, bark and rock in the tex folder. If
+  they can't be opened, everything is drawn here instead, stroke by stroke,
+  so the game always works.
 
   A "normal map" is a second picture that tells the light which way each
   tiny bump is facing, so flat things look rough or wrinkly.
 */
 import * as THREE from "../lib/three.module.js";
 import { seeded, clamp, TAU } from "./world.js";
+import { squeezed, squeezedStack } from "./squeeze.js";
 
 export function canvas(w, h = w) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
 const ctxOf = (c) => c.getContext("2d", { willReadFrequently: true });
@@ -47,8 +49,38 @@ export function normalTex(cv, strength, repeat = true) {
   return t;
 }
 
+// ---------- Photos of real rock, bark and ground (the tex folder) ----------
+// If a photo can't be loaded, the game paints its own picture instead, so it always works.
+const PHOTOS = ["grass", "path", "cliff", "sand", "forest", "boulder", "bark", "pine", "palm", "planks", "thatch", "stones", "cloth"], photos = new Map(), scans = {}, GROUND = ["grass", "path", "cliff", "sand", "forest"], small3 = new Map(); let ground = null;
+export async function loadPhotos(small) {
+  // First try the squeezed pictures. They take up much less of the iPad's memory. (See squeeze.js.)
+  try {
+    const skip = small ? 1 : 0, [color, normal] = await Promise.all([
+      squeezedStack(GROUND.map((n) => "ground-" + n), { skip }), squeezedStack(GROUND.map((n) => `ground-${n}-bumps`), { srgb: false, skip }),
+      Promise.all(PHOTOS.filter((n) => !GROUND.includes(n) || n === "cliff").map(async (n) => { const [map, normalMap] = await Promise.all([squeezed(n), squeezed(n + "-bumps", { srgb: false })]); small3.set(n, { map, normalMap }); })),
+      ...["fern", "tufts"].map(async (n) => small3.set(n, await squeezed(n, { repeat: false })))]);
+    ground = { color, normal };
+  } catch (e) { small3.clear(); console.info("using the normal pictures:", e.message || e); }
+  if (!ground) await Promise.all(PHOTOS.flatMap((n) => [n, n + "-bumps"]).map(async (n) => { try { const im = new Image(); im.src = "tex/" + n + ".jpg"; await im.decode(); photos.set(n, im); } catch (e) { /* paint it instead */ } }));
+  if (!ground) for (const n of ["fern", "tufts"]) try { const im = new Image(); im.src = "tex/" + n + ".webp"; await im.decode(); photos.set(n, im); } catch (e) { /* no photo leaves */ }
+  try { unpack(await (await fetch("tex/scans.json")).json(), await (await fetch("tex/scans.bin")).arrayBuffer()); } catch (e) { /* use the rocks made by code */ }
+  S = small ? 512 : 1024;
+}
+// Real rocks and plants that somebody scanned with a camera. Each one is a list of dots, and which dots make each triangle.
+function unpack(list, buf) {
+  for (const e of list) { let o = e.at; const pad = () => { o += (4 - (o % 4)) % 4; }, P = new Int16Array(buf, o, e.v * 3); o += e.v * 6; pad(); const N = new Int8Array(buf, o, e.v * 3); o += e.v * 3; pad(); let U = null; if (e.uv) { U = new Uint16Array(buf, o, e.v * 2); o += e.v * 4; } const I = new Uint16Array(buf, o, e.i), g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(P, (q) => (q / 32767) * e.scale), 3)); g.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(N, (q) => q / 127), 3)); if (U) g.setAttribute("uv", new THREE.BufferAttribute(Float32Array.from(U, (q) => q / 65535), 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); (scans[e.kind] = scans[e.kind] || []).push(g); }
+}
+export const scansOf = (kind) => scans[kind] || [], photo = (n) => photos.get(n);
+const picture = (n, w, h = w) => { const c = canvas(w, h); ctxOf(c).drawImage(photos.get(n), 0, 0, w, h); return c; };
+const has = (n) => photos.has(n) && photos.has(n + "-bumps");
+// Everything a material needs: its picture and its bumps. Gives back null if there is no photo.
+// A cut-out picture, like a fern leaf or a tuft of grass. flip: is it upside down?
+export function cardOf(n, flip) { if (small3.has(n)) return small3.get(n); if (!photos.has(n)) return null; const im = photos.get(n), t = tex(picture(n, im.width, im.height), { repeat: false }); t.flipY = flip; return t; }
+export function photoOf(n, w = 512) { if (small3.has(n)) return { ...small3.get(n) }; return has(n) ? { map: tex(picture(n, w)), normalMap: tex(picture(n + "-bumps", w), { srgb: false }) } : null; }
+
 // ---------- The ground: five pictures stacked in one "texture array" ----------
-const S = 512;
+let S = 512;
 function grassGround() {
   const c = canvas(S), g = ctxOf(c), R = seeded(1);
   g.fillStyle = "#6d6d6d"; g.fillRect(0, 0, S, S);              // gray on purpose: the color comes from grassTint()
@@ -101,10 +133,11 @@ function forestGround() {
   return c;
 }
 export function groundArrays() {
-  const cs = [grassGround(), dirtGround(), rockGround(), sandGround(), forestGround()], n = cs.length;
+  if (ground) return ground;
+  const names = ["grass", "path", "cliff", "sand", "forest"], real = names.every(has); if (!real) S = 512; const cs = real ? names.map((q) => picture(q, S)) : [grassGround(), dirtGround(), rockGround(), sandGround(), forestGround()], n = cs.length;
   const col = new Uint8Array(S * S * 4 * n), nor = new Uint8Array(S * S * 4 * n), str = [3.2, 2.6, 4, 1.6, 3.4];
   cs.forEach((c, i) => {
-    const d = ctxOf(c).getImageData(0, 0, S, S).data, N = normalData(c, str[i]);
+    const d = ctxOf(c).getImageData(0, 0, S, S).data, N = real ? ctxOf(picture(names[i] + "-bumps", S)).getImageData(0, 0, S, S).data : normalData(c, str[i]);
     for (let p = 0; p < S * S; p++) d[p * 4 + 3] = d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11;   // remember how "tall" each dot is
     col.set(d, S * S * 4 * i); nor.set(N, S * S * 4 * i);
   });
