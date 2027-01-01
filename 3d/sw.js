@@ -12,7 +12,7 @@
   If you change the game, bump the version number below.
   ================================================================
 */
-const VERSION = "birdfarm3d-v2-2";
+const VERSION = "birdfarm3d-v2-3";
 const FONTS = "birdfarm3d-fonts";
 const FILES = [
   "./",
@@ -60,6 +60,7 @@ const FILES = [
   "./js/guests.js",
   "./js/textures.js",
   "./js/world.js",
+  "./js/taps.js",
 ];
 
 // Save every game file (straight from the internet, never an old leftover copy)

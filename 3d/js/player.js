@@ -132,8 +132,9 @@ export function updatePlayer(dt, cam) {
     const g = me.goal, dx = g.x - me.x, dz = g.z - me.z, d = Math.hypot(dx, dz); g.t += dt; if (d < g.best - 0.05) { g.best = d; g.stuck = 0; } else g.stuck = (g.stuck || 0) + dt;
     if (d < g.near) { me.goal = null; if (g.then) g.then(); } else if (g.stuck > 1.2) me.goal = null; else { dirX = dx / d; dirZ = dz / d; amt = d > 6 ? 1 : 0.62; const want = Math.atan2(-dirX, -dirZ); me.yaw += Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw)) * Math.min(1, dt * 2.2); }
   } else if (amt > 0.05) { dirX = (wx * c - wy * s) / (amt || 1); dirZ = (-wx * s - wy * c) / (amt || 1); }
-  const fast = me.sprint || me.goal && amt === 1, top = bird ? (fast ? 3.4 : 2.2) : ride ? (fast || amt > 0.95 ? 11 : 4) : (sneak ? SNEAK : fast ? RUN : WALK) * (me.deep > 0.3 ? 0.6 : 1), want = amt > 0.05 ? top * (fast ? 1 : Math.max(0.35, amt)) : 0;
-  me.speed = damp(me.speed, want, ride ? 2.2 : 15, dt); if (amt > 0.05) { me.dx = dirX; me.dz = dirZ; }
+  me.trot = ride && amt > 0.85 && wy > 0.2 ? (me.trot || 0) + dt : 0;      // keep going forward on a horse and it starts to run
+  const fast = me.sprint || me.goal && amt === 1, top = bird ? (fast ? 3.4 : 2.2) : ride ? (fast || me.trot > 1.6 ? me.rideRun || 7.5 : 3.6) : (sneak ? SNEAK : fast ? RUN : WALK) * (me.deep > 0.3 ? 0.6 : 1), want = amt > 0.05 ? top * (fast ? 1 : Math.max(0.35, amt)) : 0;
+  me.speed = damp(me.speed, want, ride ? (want > me.speed ? 1.5 : 3) : 15, dt); if (amt > 0.05) { me.dx = dirX; me.dz = dirZ; }
   // take the step, then get pushed out of anything solid
   const ox = me.x, oz = me.z; let nx = me.x + (me.dx || 0) * me.speed * dt, nz = me.z + (me.dz || 0) * me.speed * dt;
   const lim = HALF - 14; nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim);

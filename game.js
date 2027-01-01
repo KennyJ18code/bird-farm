@@ -5293,6 +5293,41 @@ function begin() {
   keepAwake();
   if (welcomeMsg) setTimeout(() => toast(welcomeMsg, 3600), 400);
 }
+
+// ---------- BUTTONS THAT ALWAYS WORK ----------
+// A web page only counts a tap as a "click" if ONE finger is on the
+// screen and it holds very still. But kids rest a hand on the glass!
+// So we watch each finger ourselves. If a finger goes down on a button
+// and comes up near it, that's a press, no matter what the other
+// fingers are doing.
+const SLIDE = 34;                       // how far a finger may slide and still count, in dots
+const pressing = new Map();             // fingers that are on buttons right now
+let pressed = [];                       // presses we already counted
+window.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" || !e.target.closest) return;
+  const b = e.target.closest("button");
+  if (b) pressing.set(e.pointerId, { b, x: e.clientX, y: e.clientY });
+}, true);
+window.addEventListener("pointercancel", (e) => pressing.delete(e.pointerId), true);   // (that finger was scrolling)
+window.addEventListener("pointerup", (e) => {
+  const q = pressing.get(e.pointerId);
+  if (!q) return;
+  pressing.delete(e.pointerId);
+  if (q.b.disabled || !q.b.isConnected || Math.hypot(e.clientX - q.x, e.clientY - q.y) > SLIDE) return;
+  pressed = pressed.filter((d) => e.timeStamp - d.t < 800);
+  pressed.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+  q.b.click();
+});
+// The page may send its own click for the same press a moment later. Don't count it twice
+window.addEventListener("click", (e) => {
+  if (!e.isTrusted || e.detail === 0) return;
+  const i = pressed.findIndex((d) => e.timeStamp - d.t < 800 && Math.hypot(d.x - e.clientX, d.y - e.clientY) < SLIDE + 10);
+  if (i >= 0) { pressed.splice(i, 1); e.stopImmediatePropagation(); e.preventDefault(); }
+}, true);
+// Two fingers would zoom the whole page in, and then nothing is where it should be
+for (const type of ["gesturestart", "gesturechange"]) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+document.addEventListener("dblclick", (e) => e.preventDefault());
+
 for (const type of ["pointerup", "touchend", "click", "keydown"]) {
   window.addEventListener(type, () => { if (!Sound.ctx || Sound.ctx.state !== "running") Sound.unlock(); }, { capture: true, passive: true });
 }

@@ -32,6 +32,7 @@ import { makeThunder } from "./storm.js";
 import { startToys } from "./toys.js";
 import { startGuests } from "./guests.js";
 import { startMenu } from "./menu.js";
+import { safely, watchPicture } from "./taps.js";
 import { startFriends, updateFriends, openMail, askEgg } from "./friends.js";
 import { close3, startCloseup, updateCloseup, closeupLight } from "./closeup.js";
 
@@ -93,7 +94,7 @@ G3.pan = (gx) => clamp((Math.cos(me.yaw) * (toX(game.farm, gx) - me.x)) / 14, -0
 // ================================================================
 //  GOING PLACES
 // ================================================================
-const fade = $("fade"); export function blink(then, ms = 420) { if (fade.classList.contains("on")) return; fade.classList.add("on"); setTimeout(() => { then(); setTimeout(() => fade.classList.remove("on"), 120); }, ms); }
+const fade = $("fade"); export function blink(then, ms = 420) { if (fade.classList.contains("on")) return; fade.classList.add("on"); setTimeout(() => { safely("door", then); setTimeout(() => fade.classList.remove("on"), 120); }, ms); }
 G3.travel = (id, first) => { if (me.mode === "bird") stopBeingBird(); if (me.held) putDown(); Sound.whoosh(); blink(() => { checkHouses(); const [side, a] = GATES[id][0], f = FARM_SPOTS[id], hw = YARD_W / 2 - 1.5, hh = YARD_H / 2 - 1.5, p = { s: [f.x + a, f.z + hh, 0], n: [f.x + a, f.z - hh, Math.PI], e: [f.x + hw, f.z + a, Math.PI / 2], w: [f.x - hw, f.z + a, -Math.PI / 2] }[side]; putMe(p[0], p[1], p[2]); switchFarm(id); const F3 = FARMS[id]; toast(first && F3.welcome ? F3.welcome : `${F3.emoji} ${F3.name}`, first ? 3400 : 1800); }); };
 G3.goTo = (to) => { if (to === "coop") { const B = world.houses[game.farm], p = B.at(B.doorX, 0, B.rampLen + 0.4); walkTo3(p.x, p.z, 0.5, () => { const a = B.at(B.doorX, 0, -1.3); walkTo3(a.x, a.z, 0.4); }); } };
 
@@ -192,7 +193,7 @@ function frame(now) {
   if (world.booted) tune(ms);
 }
 function step(dt) {
-  shared.uTime.value += dt; if (started && !maker.on && !world.paused) { const n = Math.max(1, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) update(dt / n);      // the birds move a little every single frame, so they glide instead of jerking
+  shared.uTime.value += dt; if (started && !maker.on && !world.paused) { const n = Math.max(1, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) safely("rules", () => update(dt / n));      // the birds move a little every single frame, so they glide instead of jerking
     }
   seasons(dt); newFrame(); const on = started && !maker.on;
   if (on) { if (close3.on) me.goal = null; else if (!openSheet && !talking()) updatePlayer(dt, cam); else { me.goal = null; updatePlayer(dt, cam); } me.walked += Math.hypot(me.x - walkX, me.z - walkZ); walkX = me.x; walkZ = me.z; } else updateMaker(dt, cam, me, world);
@@ -201,9 +202,9 @@ function step(dt) {
   slowT -= dt; if (slowT <= 0 && on) { slowT = 0.3; checkHouses(); for (const id of FARM_ORDER) if (id !== game.farm && farms[id].unlocked && me.mode !== "bird" && inFarm(id, me.x, me.z, 3)) { if (me.held) { toast(`${me.held.name} hops down and heads back home`, 2000); putDown(); } select(null); switchFarm(id); toast(`${FARMS[id].emoji} ${FARMS[id].name}`, 1800); } const B = world.houses[game.farm], [lx, lz] = B.local(me.x, me.z); setScene(Math.abs(lx) < B.H.w / 2 && lz < -0.05 && lz > -B.H.d && me.y > B.y + B.H.fh - 0.2 && me.y < B.y + B.H.fh + B.H.wh ? "coop" : "yard"); if (!G3.noSave) { game.x3 = game.x3 || {}; if (me.mode === "walk") game.x3.me = { x: +me.x.toFixed(2), z: +me.z.toFixed(2), yaw: +me.yaw.toFixed(2), third: me.third }; } friends(); if (chosen && !F.birds.includes(chosen)) select(null); if ((F.fountain || farms.backyard.tier === 3) && !fountain) { const p = PLACES.backyard.fountain; fountain = buildFountain(); const x = toX("backyard", p.x), z = toZ("backyard", p.y); fountain.position.set(x, heightAt(x, z), z); scene3.add(fountain); } }
   for (const id of FARM_ORDER) { const B = world.houses[id], st = farms[id], shut = st.doorClosed ? 1 : 0; B.door.rotation.y = damp(B.door.rotation.y, shut ? 0 : -2.05, 5, dt); B.doorWall.off = !shut; if (feeders[id].fill) { const v = id === game.farm ? shown.feeder : st.feeder; feeders[id].fill.scale.y = Math.max(0.05, v); feeders[id].fill.visible = v > 0.03; } if (waterers[id]) { const v = id === game.farm ? shown.water : st.water; waterers[id].fill.scale.y = Math.max(0.03, v); waterers[id].ring.visible = v > 0.03; } incEggs(B, st, dt); }
   if (petT > 0 && petC) { petT -= dt; petBird(petC, dt * 90); petC.watch = 1; if (petT <= 0) { addTrust(petC, 0.02); if (chosen === petC) select(petC); petC = null; } }
-  ctx3.held = me.held; updateFlock(ctx3, dt); const { night } = light(), rain = weatherNow() === "rain" ? weather.amount : 0, snow = weatherNow() === "snow" ? weather.amount : 0; for (const t of world.ticks) t(dt, night); updateHerd(dt, cam, night); updateRanch(dt); updateExplore(dt); updateBuild(dt, night, rain); updateStory(dt, cam, night, on && !G3.visit); updateFriends(dt, on); thunder3.update(dt, on && isStorming(), indoors());
+  ctx3.held = me.held; safely("flock", () => updateFlock(ctx3, dt)); const { night } = light(), rain = weatherNow() === "rain" ? weather.amount : 0, snow = weatherNow() === "snow" ? weather.amount : 0; for (const t of world.ticks) safely("tick", () => t(dt, night)); safely("herd", () => updateHerd(dt, cam, night)); safely("ranch", () => updateRanch(dt)); safely("explore", () => updateExplore(dt)); safely("build", () => updateBuild(dt, night, rain)); safely("story", () => updateStory(dt, cam, night, on && !G3.visit)); safely("friends", () => updateFriends(dt, on)); thunder3.update(dt, on && isStorming(), indoors());
   things3.update(cam, dt, night, rain > 0.3); particles.update(cam, dt, night, rain > 0.3); weather3.update(indoors() ? 0 : rain, indoors() ? 0 : snow, night); forest.update(cam.position, cam.rotation.y); small.update(cam.position); smoke(dt);
-  nearT -= dt; if (nearT <= 0) { nearT = 0.12; gather(); nearest(on); }
+  nearT -= dt; if (nearT <= 0) { nearT = 0.12; safely("near", () => { gather(); nearest(on); }); }
   // pictures for the menus, then the big picture
   let n = ctx3.loading ? 0 : 2; while (n-- > 0 && photoJobs.length) { const first = photoJobs.findIndex((q) => q.cv.id === "portrait"), j = photoJobs.splice(Math.max(0, first), 1)[0]; if (!j.cv.isConnected && j.cv.id !== "portrait" && photoJobs.length > 30) continue; if (hasPhoto(j.key)) photoDone(j); else snap(j); } if (cardBird) { world.cardT = (world.cardT || 0) - dt; if (world.cardT <= 0) { world.cardT = 0.5; drawPortrait(portraitEl, Object.assign({}, cardBird), 190, 160); } }
   if (close3.on) { updateCloseup(dt); closeupLight(); renderer.render(close3.scene, close3.cam); } else renderer.render(scene3, cam);
@@ -229,6 +230,6 @@ const ribbon2 = window.awardRibbon; window.awardRibbon = function () { const n =
 
 // ---------- Ready! ----------
 await say("Almost there…", 90); step(0.02); ctx3.loading = false; renderer.compile(scene3, cam); window.world3Ready = true; await say("Ready!", 100); hud(); titleScreen(world, () => { begin(); hud(); });
-document.body.classList.add("ready"); setTimeout(() => { $("loading").hidden = true; world.booted = true; }, 700); last = performance.now(); renderer.setAnimationLoop(frame);
+document.body.classList.add("ready"); setTimeout(() => { $("loading").hidden = true; world.booted = true; }, 700); last = performance.now(); renderer.setAnimationLoop(frame); watchPicture(cv, () => { save(); G3.keep(); });
 Object.assign(window, { world3: world, me3: me, step3: step, story3, close3, openMail3: openMail, askEgg3: askEgg, did3: did, hush3: hush, near3: () => nearThing, list3: list, X3: X, THREE, putMe3: putMe, rigs3: rigs, tap3: tap, select3: select, posePerson });
 if (q.has("watch") || q.has("dev")) import("./dev.js");

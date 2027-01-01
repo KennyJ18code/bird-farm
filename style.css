@@ -1170,3 +1170,9 @@ button:focus-visible { outline: 3px solid var(--straw); outline-offset: 3px; }
   .farm-btn span { display: none; }
   .farm-btn { padding: 0 14px; }
 }
+
+/* A little slide of the finger on a button is still a tap, not a scroll.
+   (On pages that scroll, sliding up and down still scrolls them.) */
+button { touch-action: none; }
+.sheet button { touch-action: pan-y; }
+.tree-kinds button { touch-action: pan-x; }

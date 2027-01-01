@@ -13,6 +13,7 @@ import { planksCanvas, plainNoiseCanvas } from "./textures.js";
 import { openJournal } from "./story.js";
 import { openMaker } from "./hud.js";
 import { me, pad3, setPad } from "./player.js";
+import { troubles } from "./taps.js";
 
 const $ = (id) => document.getElementById(id), G3 = window.BIRD3D;
 // icon, name, what it opens, which sheet that is, and when to show a red dot
@@ -54,6 +55,8 @@ function openSettings() {
   row("Look through", [["Behind me", me.third, () => $("btnView").click()], ["My eyes", !me.third, () => $("btnView").click()]]);
   const h = document.createElement("h3"); h.textContent = "How to play"; b.append(h); const list = document.createElement("div"); list.className = "keys"; b.append(list);
   for (const [k, t] of touch ? [["▲", "Walk. Tap it twice fast to sprint"], ["◆", "Sneak, so shy birds don't run"], ["⬆️", "Jump. Hold it to keep hopping"], ["👆", "Tap a bird or a thing to use it"], ["👉", "Drag anywhere to look around"]] : [["W A S D", "Walk. Tap W twice fast to sprint"], ["Shift", "Sneak, so shy birds don't run"], ["Space", "Jump. Hold it to keep hopping"], ["E", "Use what's in front of you"], ["V", "See through your own eyes"], ["I", "Open your backpack"]]) { const d = document.createElement("div"), x = document.createElement("kbd"), s = document.createElement("span"); x.textContent = k; s.textContent = t; d.append(x, s); list.append(d); }
+  // For grown-ups: if the game tripped over something, it says so here
+  const L = troubles(); if (L.length) { const d = document.createElement("details"), s = document.createElement("summary"), p = document.createElement("pre"); d.className = "oops"; s.textContent = "For grown-ups: trouble list"; p.textContent = L.map((q) => q.when + "\n" + q.text).join("\n\n"); d.append(s, p); b.append(d); }
   const out = document.createElement("button"); out.type = "button"; out.className = "buy leave"; out.textContent = "Save and go to the title screen"; out.addEventListener("click", () => { save(); G3.keep(); location.href = location.pathname; }); b.append(out);
   window.showSheet($("opts"));
 }

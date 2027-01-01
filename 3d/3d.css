@@ -358,3 +358,8 @@ body.building .side { display: none; }
 @media (pointer: coarse) and (orientation: portrait) { body.building.dpad-on .build-box { left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 226px); } }
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) { body.building.dpad-on .build-box { bottom: calc(env(safe-area-inset-bottom, 0px) + 182px); } }
 @media (max-width: 700px), (max-height: 480px) { .build-done { min-height: 44px; font-size: 16px; padding: 0 16px; } }
+.oops { margin: 14px 0; font-size: 13px; } .oops pre { white-space: pre-wrap; font-size: 11px; user-select: text; -webkit-user-select: text; }
+/* A little slide of the finger on a button is still a tap, not a scroll. (Inside pages that scroll, up and down still works) */
+.three button { touch-action: none; }
+.three :is(.sheet, .maker) button { touch-action: pan-y; }
+.three :is(.build-tabs, .build-row, .tree-kinds) button { touch-action: pan-x; }

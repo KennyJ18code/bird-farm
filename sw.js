@@ -12,7 +12,7 @@
   If you change the game, bump the version number below.
   ================================================================
 */
-const VERSION = "bird-farm-v10-6";
+const VERSION = "bird-farm-v10-7";
 const FILES = [
   "./",
   "./index.html",
@@ -30,11 +30,11 @@ self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
 });
 
-// Throw away copies from older versions (but leave the 3D game's copies alone: it looks after its own)
+// Throw away copies from older versions (but leave the other games alone: they look after their own)
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && !k.startsWith("birdfarm3d")).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k.startsWith("bird-farm")).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
