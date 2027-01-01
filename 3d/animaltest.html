@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Animal studio</title><style>html,body{margin:0;background:#9fb7a4}</style></head><body>
+<canvas id="v" style="width:1200px;height:800px"></canvas>
+<script type="module">
+// A little photo studio for checking how the farm animals look
+import * as THREE from "./lib/three.module.js";
+import { makeAnimal, poseAnimal } from "./js/animals.js";
+const cv = document.getElementById("v"), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); r.setSize(1200, 800, false); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1; r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#a9c4d6"); const cam = new THREE.PerspectiveCamera(28, 1.5, 0.05, 80);
+const sun = new THREE.DirectionalLight("#fff0d8", 3.2); sun.position.set(4, 7, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.normalBias = 0.02; scene.add(sun, new THREE.HemisphereLight("#cfe2f0", "#7a7a50", 1.9));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#7f9a58", roughness: 1 })); floor.receiveShadow = true; scene.add(floor); let all = [];
+window.show = async (name, list, o = {}) => { for (const a of all) { scene.remove(a.group); a.dispose(); } all = []; let ms = 0, tris = 0; const cols = o.cols || 3, gap = o.gap || 2.6; list.forEach(([kind, look, P = {}, yaw = 1.1], i) => { const t = performance.now(), a = makeAnimal(kind, look, 0.13 + i * 0.217); ms += performance.now() - t; tris += a.mesh.geometry.index.count / 3; for (let q = 0; q < 60; q++) poseAnimal(a, P, 0.05); const row = Math.floor(i / cols); a.group.position.set((i % cols - (cols - 1) / 2) * gap, 0, -row * gap * 1.05); a.group.rotation.y = yaw; scene.add(a.group); all.push(a); }); cam.position.set(0, o.y || 2.4, o.d || 11); cam.lookAt(0, o.ty || 0.8, o.tz || -0.8); r.render(scene, cam); const b = await new Promise((k) => cv.toBlob(k, "image/jpeg", 0.9)); await fetch("/__shot/" + name + ".jpg", { method: "POST", body: b }); return { ms: Math.round(ms / list.length), tris: Math.round(tris / list.length) }; };
+window.ready = true;
+</script></body></html>

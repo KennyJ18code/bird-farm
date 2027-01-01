@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Bird studio</title><style>html,body{margin:0;background:#9fb7a4}</style></head><body>
+<div id="hide" style="display:none"></div><canvas id="v" style="width:1200px;height:800px"></canvas>
+<script>window.BIRD3D = { studio: true };</script>
+<script type="module">
+// A little photo studio for checking how birds look
+import * as THREE from "./lib/three.module.js";
+import { makeRig, pose } from "./js/birds.js";
+import { shared, lightAt } from "./js/land.js";
+const html = await (await fetch("../index.html")).text();
+const doc = new DOMParser().parseFromString(html, "text/html"); doc.querySelectorAll("script").forEach((s) => s.remove()); document.getElementById("hide").append(...doc.body.childNodes);
+await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "../game.js?" + Date.now(); s.onload = ok; s.onerror = no; document.head.append(s); });
+(0, eval)("save = function () {}; window.G = { BREEDS, LOOKS, genesFor, kindOfBreed, lookOf, isMaleSex }");
+const cv = document.getElementById("v"), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); r.setSize(1200, 800, false); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85; r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#a9c4d6"); const cam = new THREE.PerspectiveCamera(28, 1.5, 0.05, 60);
+const L = lightAt(0.22); shared.uSun.value.copy(L.sunDir).set(0.5, 0.7, 0.6).normalize(); shared.uSunColor.value.copy(L.sun); const sun = new THREE.DirectionalLight(L.sun, L.power); sun.position.copy(shared.uSun.value).multiplyScalar(8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.normalBias = 0.01; scene.add(sun, new THREE.HemisphereLight("#cfe2f0", "#7a7a50", 1.5));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#7f9a58", roughness: 1 })); floor.receiveShadow = true; scene.add(floor);
+let rigs = [];
+window.show = async (name, list, o = {}) => {        // list: [breed, sex, baby?, pose?, yaw?]
+  for (const q of rigs) { scene.remove(q.group); q.dispose(); } rigs = []; const cols = o.cols || 4, gap = o.gap || 0.75; let ms = 0, tris = 0;
+  list.forEach(([breed, sex = "hen", baby, P = {}, yaw = 0.95], i) => { const k = G.kindOfBreed(breed), male = sex === "rooster", look = G.LOOKS[k](G.genesFor(k, G.BREEDS[breed].genes, sex), male), t = performance.now(), q = makeRig(look, { baby: !!baby, male }); ms += performance.now() - t; tris += q.kit.near.index.count / 3; const row = Math.floor(i / cols); q.group.scale.setScalar(q.scale * (look.size || 1)); q.group.position.set((i % cols - (cols - 1) / 2) * gap, 0, -row * gap * (o.deep || 1.1)); q.group.rotation.y = yaw; pose(q, P, 1); scene.add(q.group); rigs.push(q); });
+  cam.position.set(0, o.y || 0.9, o.d || 5.2); cam.lookAt(0, o.ty === undefined ? 0.28 : o.ty, o.tz || -0.3); r.render(scene, cam); const b = await new Promise((k) => cv.toBlob(k, "image/jpeg", 0.9)); await fetch("/__shot/" + name + ".jpg", { method: "POST", body: b }); return { ms: Math.round(ms / list.length), tris: Math.round(tris / list.length) };
+};
+window.ready = true;
+</script></body></html>

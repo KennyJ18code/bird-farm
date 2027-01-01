@@ -2265,6 +2265,9 @@ const roomCanvas = document.createElement("canvas");  // the coop's walls & floo
 const roomCtx = roomCanvas.getContext("2d");
 const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
+// The 3D version of the game (in the 3d folder) uses this same file for all the
+// farm rules, but draws everything itself. IS3D is true when it is in charge.
+const IS3D = !!window.BIRD3D;
 const view = { w: 0, h: 0, dpr: 1, s: 1, W: 1024, H: 768, horizon: 290 };
 let places = {};
 const placesCache = {};
@@ -2413,7 +2416,7 @@ function layoutInterior() {
 
 const groundTop = () => view.horizon + 36;
 const groundBottom = () => view.H - 26;
-const depth = (y) => clamp((y - view.horizon) / (view.H - view.horizon));
+const depth = (y) => IS3D ? 0.8 : clamp((y - view.horizon) / (view.H - view.horizon));
 const scaleAt = (y) => lerp(0.52, 1.12, depth(y));   // far away = small, close = big
 const clampX = (x) => clamp(x, 30, view.W - 30);
 const clampY = (y) => clamp(y, groundTop(), groundBottom());
@@ -2425,8 +2428,8 @@ const feederUse = (id = game.farm) => 1 / (SETTINGS.feederMeals * troughSize(id)
 const watererUse = (id = game.farm) => 1 / (SETTINGS.watererDrinks * troughSize(id));
 const naturalWater = (id = game.farm) => FARMS[id].water !== "waterer";
 const houseName = (id = game.farm) => FARMS[id].house;
-const w2s = (x, y) => ({ x: x * view.s, y: y * view.s });                     // game units -> screen
-const panX = (x) => clamp((x / view.W) * 2 - 1, -1, 1) * 0.7;                // left/right speaker
+const w2s = (x, y) => IS3D ? window.BIRD3D.w2s(x, y) : ({ x: x * view.s, y: y * view.s });                     // game units -> screen
+const panX = (x) => IS3D ? window.BIRD3D.pan(x) : clamp((x / view.W) * 2 - 1, -1, 1) * 0.7;                // left/right speaker
 
 // Where birds stand to walk up the ramp, and the house door itself
 function rampFoot() {
@@ -7039,7 +7042,7 @@ function addToIncubator() {
   if (F.incubator.length >= incSlots() || roomToHatch() <= 0 || game.eggs < cost) return;
   spend(cost);
   // Not every egg is fertile. (Candling after a week shows which ones are growing.)
-  F.incubator.push({ breed: mom.breed, mom: parentRec(mom), dad: parentRec(dad), egg: eggLookOf(mom), startedAt: Date.now(), delay: 0, fertile: Math.random() < 0.9, crack: 0, wobble: 0.8 });
+  F.incubator.push({ breed: mom.breed, mom: parentRec(mom), dad: parentRec(dad), egg: eggLookOf(mom), startedAt: Date.now(), delay: 0, fertile: game.stats.hatched === 0 || Math.random() < 0.9, crack: 0, wobble: 0.8 });   // your very first egg always works
   Sound.chime();
   choreTick("set");
   renderHatch();
@@ -10672,7 +10675,7 @@ function judge(c) {
     standard = c.cross && NAMED_CROSSES.some((x) => x.name === c.cross) ? 32 : 26;
     notes.push("In the mixed class, the judge mostly looks at health and friendliness.");
   }
-  const health = Math.round(mood(c) * 30), friendly = Math.round(clamp(c.joy) * 30);
+  const health = Math.round(mood(c) * 30), friendly = Math.round(clamp(c.x3 ? c.joy * 0.5 + (c.x3.trust || 0) * 0.55 : c.joy) * 30);
   notes.push(health >= 26 ? "Bright eyes and shiny feathers!" : c.food < 0.45 || c.water < 0.45 ? "Looks a little hungry and thirsty. Keep the feeder and waterer full!" : "Could be a little healthier. Food, water and treats help!");
   notes.push(friendly >= 24 ? "So friendly! It sat right in the judge's hands." : "A bit shy. Pet it more at home to make it friendlier!");
   const score = Math.round(standard + health + friendly);
@@ -10821,7 +10824,7 @@ SPECIAL_STICKERS.push(
    they're still here next time. Older saves from before there were
    several farms get moved into the Backyard automatically.
 */
-const SAVE_KEY = "backyardBirdFarm.v5";
+const SAVE_KEY = IS3D ? window.BIRD3D.saveKey : "backyardBirdFarm.v5";
 const OLD_SAVE_KEY = "backyardBirdFarm.v4";
 
 function serializeFarm(id) {
@@ -10836,7 +10839,7 @@ function serializeFarm(id) {
       breed: c.breed, name: c.name, x: c.x, y: c.y, growth: c.growth, food: c.food, water: c.water,
       joy: c.joy, laid: c.laid, eggClock: c.eggClock, loc: c.loc === "yard" ? "yard" : "coop", needsSpot: c.needsSpot, hat: c.hat || null,
       sex: c.sex, known: c.sexKnown, geno: genoOf(c), cross: c.cross || undefined,
-      ped: c.ped || undefined, momId: c.momId, molt: c.molt || undefined, moltYear: c.moltYear, shownDay: c.shownDay,
+      ped: c.ped || undefined, x3: c.x3 || undefined, momId: c.momId, molt: c.molt || undefined, moltYear: c.moltYear, shownDay: c.shownDay,
       ribbons: c.ribbons || undefined, broody: c.broody || undefined, mom: c.mom || undefined, dad: c.dad || undefined, kids: c.kids || undefined,
     })),
     yardEggs: st.yardEggs.map((e) => ({ x: e.x, y: e.y, breed: e.breed, egg: e.egg, golden: e.golden })),
@@ -10851,19 +10854,31 @@ function serialize() {
     totalEggs: game.totalEggs, hints: game.hints, muted: game.muted, farms: {},
     stickers: game.stickers, special: game.special, stats: game.stats, bookNew: game.bookNew, roosterGift: game.roosterGift,
     crossesSeen: game.crossesSeen, maleGift: game.maleGift,
-    chores: game.chores, ribbons: game.ribbons, foxDay: game.foxDay,
+    chores: game.chores, ribbons: game.ribbons, foxDay: game.foxDay, x3: game.x3,
     weather: { kind: weather.kind, left: weather.left, next: weather.next },
   };
   for (const id of FARM_ORDER) out.farms[id] = serializeFarm(id);
   return out;
 }
+let saveReady = false;      // becomes true once your farm has been opened
 function save() {
+  // Never save before the farm has been read, or we'd write an empty farm over the real one!
+  if (!saveReady) return;
+  if (IS3D && window.BIRD3D.noSave) return;      // just visiting somebody else's farm
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ }
 }
 function loadSave() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return JSON.parse(raw);
+    // Try the save first. If it's damaged, use the spare copy from last time.
+    for (const key of [SAVE_KEY, SAVE_KEY + ".spare"]) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const data = JSON.parse(raw);
+        if (key === SAVE_KEY) try { localStorage.setItem(SAVE_KEY + ".spare", raw); } catch (e) { /* no room for a spare */ }
+        return data;
+      } catch (e) { /* damaged: try the next one */ }
+    }
     const old = localStorage.getItem(OLD_SAVE_KEY);
     if (old) return migrateV4(JSON.parse(old));
   } catch (e) { /* fall through to a fresh farm */ }
@@ -10920,6 +10935,7 @@ function applyFarm(id, s) {
       ped: cleanPed(b.ped),
     });
     c.needsSpot = !!b.needsSpot;
+    if (b.x3 && typeof b.x3 === "object") c.x3 = b.x3;      // how much it trusts you, and its tricks (3D version)
     c.hat = HATS.some((h) => h.id && h.id === b.hat) ? b.hat : null;
     c.momId = b.id ? num(b.momId, -1) : -1; c.molt = Math.floor(num(b.molt, 0, 0, 1e6)); c.moltYear = num(b.moltYear, -1);
     c.shownDay = num(b.shownDay, -1); c.ribbons = Math.floor(num(b.ribbons, 0, 0, 999)); c.broody = !!b.broody;
@@ -10980,6 +10996,7 @@ function applySave(d) {
   game.chores = d.chores && Array.isArray(d.chores.list) ? d.chores : null;
   game.ribbons = arr(d.ribbons).slice(-200);
   game.foxDay = num(d.foxDay, -1);
+  if (d.x3 && typeof d.x3 === "object") game.x3 = d.x3;
   if (d.weather && (d.weather.kind === "rain" || d.weather.kind === "snow" || d.weather.kind === "clear")) {
     weather.kind = d.weather.kind;
     weather.left = num(d.weather.left, 0, 0, 200);
@@ -11158,6 +11175,7 @@ function start() {
   const data = loadSave();
   if (data && data.v === 5) applySave(data);
   else { starterFlock(); arriveFarm(); }
+  saveReady = true;
   Sound.muted = game.muted;
   setMuteUI();
   game.stats.seasons[SEASONS[seasonIndex()].id] = true;
@@ -11169,7 +11187,7 @@ function start() {
   if (window.location.hash === "#coop" && game.farm === "backyard") { scene = "coop"; onSceneChanged(); }
   requestAnimationFrame((t) => { lastFrame = t; frame(t); });
 }
-start();
+if (!IS3D) start();
 
 </script>
 </body>

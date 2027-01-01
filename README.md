@@ -6,6 +6,16 @@ the coop.
 
 **Play:** https://kennyj18code.github.io/bird-farm/
 
+## The 3D version
+
+There's a bigger 3D game too: **https://kennyj18code.github.io/bird-farm/3d/**
+
+Walk your own farm, carry your birds, ride horses, build fences and gardens,
+fix up a house, and bring a forgotten valley back to life. It lives in the `3d`
+folder and uses the same bird rules as the flat game (`game.js`). When you
+change it, bump the `VERSION` in `3d/sw.js`. It has its own save, so nothing
+you do there changes the flat game.
+
 ## Play without internet
 
 - **iPad or iPhone:** open the link in Safari, tap **Share**, then
