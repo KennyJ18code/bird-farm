@@ -92,7 +92,7 @@ function joinFarm(w) {
 let root = null, duck = null; const live = new Map();
 export function startExplore(world) {
   root = world.scene; scatterThem(); world.things.push((add) => { if (window.BIRD3D.visit) return;
-    for (const [s, o] of live) if (o.visible && Math.hypot(s.x - me.x, s.z - me.z) < 12) add(s.x, o.position.y + 0.2, s.z, 0.45, SAY[s.kind], () => grab(s), 2.1, { first: ["lens", "lantern", "track", "feather"].includes(s.kind) ? 1 : 0, ride: true });
+    for (const [s, o] of live) if (o.visible && Math.hypot(s.x - me.x, s.z - me.z) < 12) add(s.x, o.position.y + 0.2, s.z, 0.45, SAY[s.kind], () => grab(s), 2.1, { first: ["lens", "lantern", "track", "feather"].includes(s.kind) ? 1 : 0, ride: true, grab: true });
     for (const w of WILD3) if (w.birds) { const b = w.birds.reduce((a, q) => (Math.hypot(q.x - me.x, q.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? q : a)), d = Math.hypot(b.x - me.x, b.z - me.z); if (d < 9 && !(w.treat > 0) && !(w.join > 0)) add(b.x, heightAt(b.x, b.z) + 0.3, b.z, 0.6, "🌾 Offer a treat", () => offer(w), 6.5, { first: 1.5 }); }
     const q = S().req.pip; if (q && q.kind === "lost" && !q.found && duck) add(duck.x, heightAt(duck.x, duck.z) + 0.15, duck.z, 0.4, "🐥 Pick up the duckling", () => { q.found = 1; Sound.peep && Sound.peep(0); pop("🐥"); toast("The duckling snuggles into your pocket. Bring it to Pip!", 2600); save(); }, 2.2, { first: 1.5 });
   });

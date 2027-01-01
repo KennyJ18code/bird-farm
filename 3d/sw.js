@@ -12,7 +12,7 @@
   If you change the game, bump the version number below.
   ================================================================
 */
-const VERSION = "birdfarm3d-v2-4";
+const VERSION = "birdfarm3d-v2-5";
 const FONTS = "birdfarm3d-fonts";
 const FILES = [
   "./",

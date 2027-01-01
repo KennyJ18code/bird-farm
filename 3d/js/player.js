@@ -27,7 +27,7 @@ export const me = {
 };
 // These are Minecraft's real numbers (1 block = 1 meter). A jump goes 1.25 blocks high.
 export const WALK = 4.317, RUN = 5.612, SNEAK = 1.295, JUMP = 8.95, GRAVITY = 32, STEP_UP = 0.6;
-export const stick = { x: 0, y: 0, on: false, jump: false }, keys = {};
+export const stick = { x: 0, y: 0, on: false, jump: false, use: false }, keys = {};
 // Walking with your thumb: "dpad" = arrow buttons (like Minecraft Pocket Edition), "stick" = a joystick
 export const pad3 = { kind: localStorage.getItem("birdfarm3d.pad") === "stick" ? "stick" : "dpad" };
 export const lookFwd = (o = V3()) => o.set(-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch), -Math.cos(me.yaw) * Math.cos(me.pitch));
@@ -44,7 +44,7 @@ export function setLook(scene3, look) {
    start talking and hide the arrows, or you might switch apps. Then you'd walk forever! So everything you
    can HOLD goes in this list, and we keep checking that a finger is really still there. */
 const holds = [];        // { el: the button, off: what to do when you let go, n: how many fingers we think are on it }
-export function letGo() { for (const h of holds) h.off(); for (const k in keys) keys[k] = false; stick.jump = false; me.sprint = false; }
+export function letGo() { for (const h of holds) h.off(); for (const k in keys) keys[k] = false; stick.jump = stick.use = false; me.sprint = false; }
 function watchFingers() {
   // e.touches is every finger on the screen right now, so it's always the truth
   const look = (e) => { for (const h of holds) { let n = 0; for (const t of e.touches) if (h.el.contains(t.target)) n++; if (n < h.n()) h.off(); } };
@@ -81,9 +81,9 @@ export function listen(cv, on) {
   cv.addEventListener("wheel", (e) => { me.zoom = clamp((me.zoom || 1) * (1 + Math.sign(e.deltaY) * 0.1), 0.6, 2); }, { passive: true });
   addEventListener("keydown", (e) => {
     if (e.target.closest && e.target.closest("input, textarea")) return; if (e.metaKey || e.ctrlKey) return; const k = e.key.toLowerCase(); if (keys[k]) return; keys[k] = true;
-    if (k === " ") { e.preventDefault(); stick.jump = true; on.jump(); } if (k === "w" || k === "arrowup") { if (e.timeStamp - lastW < 300) me.sprint = true; lastW = e.timeStamp; } if (k === "e") on.use(); if (k === "v") on.view(); if (k.startsWith("arrow")) e.preventDefault();
+    if (k === " ") { e.preventDefault(); stick.jump = true; on.jump(); } if (k === "w" || k === "arrowup") { if (e.timeStamp - lastW < 300) me.sprint = true; lastW = e.timeStamp; } if (k === "e" && !e.repeat) { stick.use = true; on.use(); } if (k === "v") on.view(); if (k.startsWith("arrow")) e.preventDefault();
   });
-  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; if (e.key === " ") stick.jump = false; if (e.key === "Meta") for (const k in keys) keys[k] = false; });
+  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; if (e.key === " ") stick.jump = false; if (e.key.toLowerCase() === "e") stick.use = false; if (e.key === "Meta") for (const k in keys) keys[k] = false; });
 }
 let lastW = -9e9;
 // The arrow pad. Slide your thumb around on it. Tap forward twice to sprint, and tap the middle to sneak.
@@ -104,6 +104,8 @@ function arrows(on) {
   box.addEventListener("contextmenu", (e) => e.preventDefault()); holds.push({ el: box, n: () => (id === null ? 0 : 1), off }); gone = () => { if (id !== null && !box.getClientRects().length) off(); };      // the arrows were hidden while you held them
   // hold the jump button down and you keep on hopping
   const j = document.getElementById("btnJump"), down = () => { stick.jump = false; }; j.addEventListener("pointerdown", (e) => { e.preventDefault(); stick.jump = true; on.jump(); }); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, down, true); j.addEventListener("pointerleave", down); holds.push({ el: j, n: () => 1, off: down });
+  // the grab button works the moment you touch it, and keeps on grabbing while you hold it, even when you're running
+  const u = document.getElementById("use"), drop = () => { stick.use = false; }; u.addEventListener("pointerdown", (e) => { e.preventDefault(); stick.use = true; on.use(); }); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, drop, true); u.addEventListener("contextmenu", (e) => e.preventDefault()); holds.push({ el: u, n: () => 1, off: drop });
 }
 let gone = () => {};
 function wish() {        // which way do you want to go? (x = sideways, y = forward)
