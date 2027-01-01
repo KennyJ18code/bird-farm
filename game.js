@@ -1025,6 +1025,17 @@ function skyAt(t) {
   }
   return [SKY_KEYS[0][1], SKY_KEYS[0][2]];
 }
+// How fast the clock moves. The 3D farm uses the same day as Minecraft:
+// 10 minutes of day, a minute and a half of sunset, 7 minutes of night, and
+// a minute and a half of sunrise. That's 20 minutes in all.
+//                  until this time, real seconds
+const DAY_PARTS = [[0.06, 90], [0.7, 600], [0.8, 90], [1, 420]];
+function dayStep(dt, t = game.time) {
+  if (!IS3D) return dt / SETTINGS.dayLengthSeconds;
+  let from = 0;
+  for (const [to, secs] of DAY_PARTS) { if (t < to) return (dt * (to - from)) / secs * (1200 / SETTINGS.dayLengthSeconds); from = to; }
+  return dt / SETTINGS.dayLengthSeconds;
+}
 // 0 = bright day, 1 = dark night
 function darkness(t = game.time) {
   if (t < 0.07) return 1 - smooth(0, 0.07, t);
@@ -5369,6 +5380,7 @@ function updateIncubators(dt) {
   // Ready eggs hatch all by themselves: first a tiny hole ("pipping"), then a crack all around ("zipping")
   for (const e of eggs) {
     if (!eggReady(e)) continue;
+    if (IS3D && window.BIRD3D.holdHatch && window.BIRD3D.holdHatch(e, dt)) continue;   // the 3D game lets you hold it while it hatches
     const before = Math.floor(e.crack || 0);
     e.crack = (e.crack || 0) + dt / 3.5;
     if (Math.floor(e.crack) > before && e.crack < 3 && openSheet === hatchSheet) { Sound.crack(Math.floor(e.crack)); e.wobble = 1; }
@@ -6072,7 +6084,13 @@ function seasonalScenery(id) {
 }
 
 // ---------- Weather ----------
-const weather = { kind: "clear", left: 0, next: rand(80, 160), amount: 0, rainbow: 0 };
+// The 3D farm's weather works like Minecraft's: it's clear for half a day to
+// seven and a half days, then it rains for half a day to a whole day. Thunder
+// comes and goes on its own timer, and you hear it when it's raining too.
+// (20 minutes of playing = one day. All of these are in seconds.)
+const SKY3 = { clear: [600, 9000], rain: [600, 1200], quiet: [600, 9000], thunder: [180, 780] };
+const weather = { kind: "clear", left: 0, next: IS3D ? rand(600, 1800) : rand(80, 160), amount: 0, rainbow: 0, storm: 0, nextStorm: IS3D ? rand(600, 5400) : 1e9 };
+const isStorming = () => weather.storm > 0 && weatherNow() === "rain" && weather.amount > 0.4;
 const weatherNow = () => {
   if (weather.left <= 0) return "clear";
   if (weather.kind === "snow" && seasonOf() !== "winter") return "rain";   // no snow at the lagoon
@@ -6081,6 +6099,7 @@ const weatherNow = () => {
 const isRaining = () => weatherNow() === "rain" && weather.amount > 0.4;
 function updateWeather(dt) {
   const w = weather;
+  if (IS3D) { if (w.storm > 0) { w.storm -= dt; if (w.storm <= 0) w.nextStorm = rand(...SKY3.quiet); } else if ((w.nextStorm -= dt) <= 0) w.storm = rand(...SKY3.thunder); }
   if (w.left > 0) {
     w.left -= dt;
     if (w.left <= 0 && w.kind === "rain" && darkness() < 0.3 && scene === "yard") {
@@ -6091,10 +6110,10 @@ function updateWeather(dt) {
   } else {
     w.next -= dt;
     if (w.next <= 0) {
-      w.next = rand(110, 240);
-      if (Math.random() < 0.35) {
+      w.next = IS3D ? rand(...SKY3.clear) : rand(110, 240);
+      if (IS3D || Math.random() < 0.35) {
         w.kind = seasonIndex() === 3 ? "snow" : "rain";
-        w.left = rand(45, 100);
+        w.left = IS3D ? rand(...SKY3.rain) : rand(45, 100);
         if (started) toast(w.kind === "snow" ? "❄️ It's snowing!" : "🌧️ Here comes the rain!", 2200);
       }
     }
@@ -6475,7 +6494,7 @@ function catchUpWhileAway(awaySeconds) {
   const farmSeconds = awaySeconds * SETTINGS.dayLengthSeconds / (SETTINGS.awayHoursPerDay * 3600);
   const replay = Math.min(farmSeconds, MAX_REPLAY_DAYS * SETTINGS.dayLengthSeconds);
   const tick = (dt) => {
-    game.time += dt / SETTINGS.dayLengthSeconds;
+    game.time += dt > 60 ? dt / SETTINGS.dayLengthSeconds : dayStep(dt);      // (big jumps are counted in whole days)
     while (game.time >= 1) {
       game.time -= 1;
       game.day++;
@@ -9372,7 +9391,7 @@ function serialize() {
     stickers: game.stickers, special: game.special, stats: game.stats, bookNew: game.bookNew, roosterGift: game.roosterGift,
     crossesSeen: game.crossesSeen, maleGift: game.maleGift,
     chores: game.chores, ribbons: game.ribbons, foxDay: game.foxDay, x3: game.x3,
-    weather: { kind: weather.kind, left: weather.left, next: weather.next },
+    weather: { kind: weather.kind, left: weather.left, next: weather.next, storm: weather.storm, nextStorm: weather.nextStorm },
   };
   for (const id of FARM_ORDER) out.farms[id] = serializeFarm(id);
   return out;
@@ -9516,8 +9535,10 @@ function applySave(d) {
   if (d.x3 && typeof d.x3 === "object") game.x3 = d.x3;
   if (d.weather && (d.weather.kind === "rain" || d.weather.kind === "snow" || d.weather.kind === "clear")) {
     weather.kind = d.weather.kind;
-    weather.left = num(d.weather.left, 0, 0, 200);
-    weather.next = num(d.weather.next, 120, 10, 400);
+    weather.left = num(d.weather.left, 0, 0, IS3D ? SKY3.rain[1] : 200);
+    weather.next = num(d.weather.next, 120, 10, IS3D ? SKY3.clear[1] : 400);
+    weather.storm = num(d.weather.storm, 0, 0, SKY3.thunder[1]);
+    weather.nextStorm = num(d.weather.nextStorm, weather.nextStorm, 0, 1e9);
   }
   const saved = d.farms && typeof d.farms === "object" ? d.farms : {};
   reserveIds(saved);
@@ -9568,7 +9589,7 @@ function update(dt) {
   clock += dt;
   flockCache = {};            // recount boys and girls this frame
   const prev = game.time;
-  game.time += dt / SETTINGS.dayLengthSeconds;
+  game.time += dayStep(dt);
   if (game.time >= 1) { game.time -= 1; game.day++; onNewDay(); }
   timeEvents(prev <= game.time ? prev : prev - 1, game.time);
   updateTransition(dt);

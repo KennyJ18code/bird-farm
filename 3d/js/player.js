@@ -4,7 +4,7 @@
   ================================================================
   Touch:     drag on the LEFT to walk, drag on the RIGHT to look,
              tap something to use it, tap the ground to walk there.
-  Keyboard:  W A S D or arrows to walk, Shift to run, Space to jump,
+  Keyboard:  W A S D or arrows to walk, tap W twice to sprint, Shift to sneak, Space to jump,
              E to use what's in front of you, V to switch the view,
              drag the mouse to look around.
 
@@ -14,7 +14,7 @@
 */
 import * as THREE from "../lib/three.module.js";
 import { clamp, lerp, damp, smooth, heightAt, waterAt, normalAt, HALF } from "./world.js";
-import { floorAt, bump, solidPlaces, V3 } from "./kit.js";
+import { floorAt, bump, solidPlaces, V3, roofAt, cut3 } from "./kit.js";
 import { buildPerson, posePerson, START_LOOK } from "./people.js";
 import { rigs, pose, poseOf, sizeOf } from "./flock.js";
 import { toGX, toGY, toX, toZ, inFarm } from "./farms.js";
@@ -25,8 +25,11 @@ export const me = {
   third: true, mode: "walk",                                          // mode: "walk", "bird" or "ride"
   speed: 0, ground: true, held: null, bird: null, person: null, reach: 0, air: 0, goal: null, sit: 0, stepT: 0,
 };
-export const WALK = 2.3, RUN = 5.4, JUMP = 4.3, GRAVITY = 12;
-export const stick = { x: 0, y: 0, on: false }, keys = {};
+// These are Minecraft's real numbers (1 block = 1 meter). A jump goes 1.25 blocks high.
+export const WALK = 4.317, RUN = 5.612, SNEAK = 1.295, JUMP = 8.95, GRAVITY = 32, STEP_UP = 0.6;
+export const stick = { x: 0, y: 0, on: false, jump: false }, keys = {};
+// Walking with your thumb: "dpad" = arrow buttons (like Minecraft Pocket Edition), "stick" = a joystick
+export const pad3 = { kind: localStorage.getItem("birdfarm3d.pad") === "stick" ? "stick" : "dpad" };
 export const lookFwd = (o = V3()) => o.set(-Math.sin(me.yaw) * Math.cos(me.pitch), Math.sin(me.pitch), -Math.cos(me.yaw) * Math.cos(me.pitch));
 
 export function setLook(scene3, look) {
@@ -42,7 +45,7 @@ export function listen(cv, on) {
   const ids = new Map(), pad = document.getElementById("pad"), nub = document.getElementById("nub"), R = 52;
   cv.addEventListener("pointerdown", (e) => {
     e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ }
-    const touch = e.pointerType !== "mouse", left = touch && e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.28 && ![...ids.values()].some((q) => q.walk);
+    const touch = e.pointerType !== "mouse", left = touch && pad3.kind === "stick" && e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.28 && ![...ids.values()].some((q) => q.walk);
     const q = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), moved: 0, walk: left, rub: left ? null : on.rubStart(e.clientX, e.clientY) };
     ids.set(e.pointerId, q);
   });
@@ -50,7 +53,7 @@ export function listen(cv, on) {
     const q = ids.get(e.pointerId); if (!q) return; const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; q.moved += Math.hypot(dx, dy);
     if (q.walk) {
       if (q.moved > 8 && !stick.on) { stick.on = true; me.goal = null; pad.hidden = false; pad.style.left = q.x0 + "px"; pad.style.top = q.y0 + "px"; }
-      if (stick.on) { let ax = q.x - q.x0, ay = q.y - q.y0; const d = Math.hypot(ax, ay), k = d > R ? R / d : 1; nub.style.transform = `translate(${ax * k}px,${ay * k}px)`; stick.x = (ax * k) / R; stick.y = (ay * k) / R; }
+      if (stick.on) { let ax = q.x - q.x0, ay = q.y - q.y0; const d = Math.hypot(ax, ay), k = d > R ? R / d : 1; nub.style.transform = `translate(${ax * k}px,${ay * k}px)`; stick.x = (ax * k) / R; stick.y = (ay * k) / R; if (d > R * 1.7 && ay < 0) me.sprint = true; }      // push way past the edge to sprint
       return;
     }
     if (q.rub && q.moved > 8) { on.rub(q.rub, Math.hypot(dx, dy)); return; }
@@ -62,13 +65,32 @@ export function listen(cv, on) {
     if (q.walk) { stick.on = false; stick.x = stick.y = 0; pad.hidden = true; }
     if (e.type === "pointerup" && q.moved < 10 && performance.now() - q.t < 500) on.tap(q.x, q.y);
   };
+  arrows(on);
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", (e) => { me.zoom = clamp((me.zoom || 1) * (1 + Math.sign(e.deltaY) * 0.1), 0.6, 2); }, { passive: true });
   addEventListener("keydown", (e) => {
     if (e.target.closest && e.target.closest("input, textarea")) return; const k = e.key.toLowerCase(); if (keys[k]) return; keys[k] = true;
-    if (k === " ") { e.preventDefault(); on.jump(); } if (k === "e") on.use(); if (k === "v") on.view(); if (k.startsWith("arrow")) e.preventDefault();
+    if (k === " ") { e.preventDefault(); stick.jump = true; on.jump(); } if (k === "w" || k === "arrowup") { if (e.timeStamp - lastW < 300) me.sprint = true; lastW = e.timeStamp; } if (k === "e") on.use(); if (k === "v") on.view(); if (k.startsWith("arrow")) e.preventDefault();
   });
-  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; }); addEventListener("blur", () => { for (const k in keys) keys[k] = false; stick.x = stick.y = 0; stick.on = false; pad.hidden = true; });
+  addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; if (e.key === " ") stick.jump = false; }); addEventListener("blur", () => { for (const k in keys) keys[k] = false; stick.x = stick.y = 0; stick.on = false; pad.hidden = true; });
+}
+let lastW = -9e9;
+// The arrow pad. Slide your thumb around on it. Tap forward twice to sprint, and tap the middle to sneak.
+export function setPad(kind) { pad3.kind = kind; try { localStorage.setItem("birdfarm3d.pad", kind); } catch (e) { /* storage is off */ } document.body.classList.toggle("dpad-on", kind === "dpad"); }
+function arrows(on) {
+  const box = document.getElementById("dpad"), cells = [...box.children]; let id = null, lastUp = -9e9, was = ""; setPad(pad3.kind);
+  const press = (e, first) => {
+    const r = box.getBoundingClientRect(), c = clamp(Math.floor(((e.clientX - r.left) / r.width) * 3), 0, 2), w = clamp(Math.floor(((e.clientY - r.top) / r.height) * 3), 0, 2), now = `${c}${w}`;
+    if (first && now === "11") { me.sneak = !me.sneak; if (me.sneak) me.sprint = false; Sound.tick(); mark(-1); return; }
+    const l = Math.hypot(c - 1, w - 1) || 1; stick.on = now !== "11"; stick.x = (c - 1) / l; stick.y = (w - 1) / l; if (stick.on) me.goal = null;
+    if (now === "10" && first) { if (e.timeStamp - lastUp < 320 && !me.sneak) me.sprint = true; lastUp = e.timeStamp; } if (now !== was) { was = now; mark(w * 3 + c); } box.classList.toggle("fwd", w === 0);
+  };
+  const mark = (i) => cells.forEach((q, n) => { q.classList.toggle("on", n === i && i !== 4); if (n === 4) q.classList.toggle("sneaking", !!me.sneak); });
+  box.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; try { box.setPointerCapture(id); } catch (_) { /* fine */ } press(e, true); });
+  box.addEventListener("pointermove", (e) => { if (e.pointerId === id) press(e, false); });
+  const off = (e) => { if (e.pointerId !== id) return; id = null; was = ""; stick.on = false; stick.x = stick.y = 0; box.classList.remove("fwd"); mark(-1); }; box.addEventListener("pointerup", off); box.addEventListener("pointercancel", off);
+  // hold the jump button down and you keep on hopping
+  const j = document.getElementById("btnJump"); j.addEventListener("pointerdown", (e) => { e.preventDefault(); stick.jump = true; on.jump(); }); for (const t of ["pointerup", "pointercancel", "pointerleave"]) j.addEventListener(t, () => { stick.jump = false; });
 }
 function wish() {        // which way do you want to go? (x = sideways, y = forward)
   let x = stick.x, y = -stick.y; if (keys.a || keys.arrowleft) x -= 1; if (keys.d || keys.arrowright) x += 1; if (keys.w || keys.arrowup) y += 1; if (keys.s || keys.arrowdown) y -= 1;
@@ -90,29 +112,30 @@ export function walkTo3(x, z, near = 0.4, then = null) { me.goal = { x, z, near,
 export function updatePlayer(dt, cam) {
   const bird = me.mode === "bird", ride = me.mode === "ride", body = bird ? 0.13 : ride ? 0.55 : 0.24, tall = bird ? 0.4 : ride ? 2 : 1.35; let [wx, wy, amt] = wish();
   if (amt > 0.05) { me.goal = null; me.sit = 0; }
+  const sneak = !bird && !ride && (me.sneak || keys.shift) ? 1 : 0; if (amt < 0.1 || wy < 0.2 || sneak) me.sprint = false; me.duck = damp(me.duck || 0, sneak, 14, dt); if (stick.jump && me.ground && !bird && me.air < 0.25) jump();
   let dirX = 0, dirZ = 0; const s = Math.sin(me.yaw), c = Math.cos(me.yaw);
   if (me.goal) {
     const g = me.goal, dx = g.x - me.x, dz = g.z - me.z, d = Math.hypot(dx, dz); g.t += dt; if (d < g.best - 0.05) { g.best = d; g.stuck = 0; } else g.stuck = (g.stuck || 0) + dt;
     if (d < g.near) { me.goal = null; if (g.then) g.then(); } else if (g.stuck > 1.2) me.goal = null; else { dirX = dx / d; dirZ = dz / d; amt = d > 6 ? 1 : 0.62; const want = Math.atan2(-dirX, -dirZ); me.yaw += Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw)) * Math.min(1, dt * 2.2); }
   } else if (amt > 0.05) { dirX = (wx * c - wy * s) / (amt || 1); dirZ = (-wx * s - wy * c) / (amt || 1); }
-  const fast = keys.shift || amt > 0.9 && stick.on || me.goal && amt === 1, top = bird ? (fast ? 3.4 : 1.5) : ride ? (fast ? 11 : 4) : fast ? RUN : WALK, want = amt > 0.05 ? top * (fast ? 1 : Math.max(0.35, amt)) : 0;
-  me.speed = damp(me.speed, want, ride ? 2.2 : 9, dt); if (amt > 0.05) { me.dx = dirX; me.dz = dirZ; }
+  const fast = me.sprint || me.goal && amt === 1, top = bird ? (fast ? 3.4 : 2.2) : ride ? (fast || amt > 0.95 ? 11 : 4) : (sneak ? SNEAK : fast ? RUN : WALK) * (me.deep > 0.3 ? 0.6 : 1), want = amt > 0.05 ? top * (fast ? 1 : Math.max(0.35, amt)) : 0;
+  me.speed = damp(me.speed, want, ride ? 2.2 : 15, dt); if (amt > 0.05) { me.dx = dirX; me.dz = dirZ; }
   // take the step, then get pushed out of anything solid
   const ox = me.x, oz = me.z; let nx = me.x + (me.dx || 0) * me.speed * dt, nz = me.z + (me.dz || 0) * me.speed * dt;
   const lim = HALF - 14; nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim);
   P2.x = nx; P2.z = nz; bump(P2, body, me.y, tall); nx = P2.x; nz = P2.z;
-  const g0 = heightAt(nx, nz), fl = floorAt(nx, nz, me.y, bird ? 0.28 : 0.45), w = waterAt(nx, nz), deep = w > -50 && fl <= g0 + 0.01 ? w - g0 : 0, canSwim = bird && SP(me.bird).swim;
+  const g0 = heightAt(nx, nz), fl = floorAt(nx, nz, me.y, bird ? 0.28 : STEP_UP), w = waterAt(nx, nz), deep = w > -50 && fl <= g0 + 0.01 ? w - g0 : 0, canSwim = bird && SP(me.bird).swim;
   if ((deep > (bird ? (canSwim ? 9 : 0.16) : ride ? 1.3 : 0.75) && deep > me.deep + 0.001) || (fl <= g0 + 0.01 && normalAt(nx, nz, tmp).y < 0.62 && g0 > me.y)) { nx = ox; nz = oz; } else me.deep = Math.max(0, deep);
   me.x = nx; me.z = nz; const real = Math.hypot(nx - ox, nz - oz) / Math.max(dt, 1e-4);
   // gravity
-  const floor = canSwim && deep > 0.14 ? w - 0.1 * (me.birdK || 1) : floorAt(me.x, me.z, me.y, bird ? 0.28 : 0.45); me.swim = canSwim && deep > 0.14 ? 1 : 0;
+  const floor = canSwim && deep > 0.14 ? w - 0.1 * (me.birdK || 1) : floorAt(me.x, me.z, me.y, bird ? 0.28 : STEP_UP); me.swim = canSwim && deep > 0.14 ? 1 : 0;
   if (me.ground && floor > me.y - (bird ? 0.14 : 0.35)) { me.y = damp(me.y, floor, 20, dt); me.vy = 0; if (Math.abs(me.y - floor) < 0.005) me.y = floor; }
-  else { me.ground = false; me.vy -= (bird ? (me.vy < 0 ? 4.5 : 9) : GRAVITY) * dt; if (bird) me.vy = Math.max(me.vy, -1.7); me.y += me.vy * dt; if (me.y <= floor) { me.y = floor; if (me.vy < -3 && !bird) Sound.thunk && Sound.thunk(); me.vy = 0; me.ground = true; } }
+  else { me.ground = false; const v0 = me.vy; me.vy -= (bird ? (me.vy < 0 ? 4.5 : 9) : GRAVITY) * dt; if (bird) me.vy = Math.max(me.vy, -1.7); me.y += ((v0 + me.vy) / 2) * dt; if (me.y <= floor) { me.y = floor; if (me.vy < -9 && !bird) Sound.thunk && Sound.thunk(); me.vy = 0; me.ground = true; } }
   me.air = damp(me.air, me.ground ? 0 : 1, 12, dt); me.real = damp(me.real || 0, real, 12, dt);
   // turn your body the way you're walking
   const faceTo = real > 0.25 ? Math.atan2(me.dx, me.dz) : me.third || bird ? me.face : me.yaw + Math.PI; me.face += Math.atan2(Math.sin(faceTo - me.face), Math.cos(faceTo - me.face)) * Math.min(1, dt * 11);
   // footsteps
-  if (me.ground && real > 0.4 && !bird) { me.stepT += real * dt; if (me.stepT > (ride ? 1.5 : 0.72)) { me.stepT = 0; me.stepN = (me.stepN || 0) + 1; if (me.onStep) me.onStep(me.x, me.z, me.face, me.stepN % 2 ? 1 : -1, deep > 0.04); } }
+  if (me.ground && real > 0.4 && !bird) { me.stepT += real * dt; if (me.stepT > (ride ? 1.5 : 0.66 + real * 0.13)) { me.stepT = 0; me.stepN = (me.stepN || 0) + 1; if (me.onStep) me.onStep(me.x, me.z, me.face, me.stepN % 2 ? 1 : -1, deep > 0.04); } }
   if (me.held) keepHold(dt);
   if (bird) driveBird(dt, real); else drawMe(dt, real, ride);
   aim(cam, dt, bird, ride);
@@ -123,25 +146,27 @@ function drawMe(dt, real, ride) {
   p.group.position.set(me.x, me.y + (ride ? me.saddle + (me.saddleBob || 0) : me.sit ? -0.22 * p.k : 0), me.z); p.group.rotation.set(0, me.face, 0); if (me.swing && me.sit) { const a = Math.sin(me.swing.t * 2.4) * clamp(me.swing.t / 3) * 0.55; p.group.position.x += Math.sin(me.face) * Math.sin(a) * 1.8; p.group.position.z += Math.cos(me.face) * Math.sin(a) * 1.8; p.group.position.y += (1 - Math.cos(a)) * 1.8; p.group.rotateX(-a * 0.8); } p.J.head.visible = !first; p.J.neck.visible = !first; p.group.visible = me.mode !== "bird";
   if (first) { p.group.position.x -= Math.sin(me.face) * 0.1; p.group.position.z -= Math.cos(me.face) * 0.1; }
   const rel = Math.atan2(Math.sin(me.yaw + Math.PI - me.face), Math.cos(me.yaw + Math.PI - me.face));
-  me.reach = Math.max(0, me.reach - dt); posePerson(p, { speed: ride ? 0 : real, hold: me.held ? 1 : 0, look: first ? 0 : -me.pitch * 0.7 + (me.held ? 0.35 : 0), turn: me.third && Math.abs(rel) < 1.1 ? rel * 0.6 : 0, sit: me.sit, wave: me.wave || 0, reach: me.reach > 0 ? 1 : 0, air: me.air, ride }, dt);
+  me.reach = Math.max(0, me.reach - dt); posePerson(p, { speed: ride ? 0 : real, hold: me.held ? 1 : 0, look: first ? 0 : -me.pitch * 0.7 + (me.held ? 0.35 : 0), turn: me.third && Math.abs(rel) < 1.1 ? rel * 0.6 : 0, sit: me.sit, wave: me.wave || 0, reach: me.reach > 0 ? 1 : 0, air: me.air, ride, sneak: me.duck || 0 }, dt);
 }
 
 // ---------- The camera ----------
 function blockedAt(x, y, z) {
+  if (roofAt(x, y, z)) return true;
   if (y < heightAt(x, z) + 0.18) return true;
   for (const p of solidPlaces) { if (Math.abs(x - p.x) > p.r || Math.abs(z - p.z) > p.r) continue; for (const w of p.walls) if (!w.off && w.y1 - w.y0 > 1.3 && x > w.x0 - 0.12 && x < w.x1 + 0.12 && z > w.z0 - 0.12 && z < w.z1 + 0.12 && y > w.y0 && y < w.y1 + 0.1) return true; for (const f of p.floors) { const roof = f.roof; if (f.has ? !f.has(x, z) : x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue; const h = typeof f.y === "function" ? f.y(x, z) : f.y; if (roof ? y > h - 0.45 && y < h + 0.25 : y > h - 0.3 && y < h + 0.15) return true; } }
   return false;
 }
 function aim(cam, dt, bird, ride) {
-  const k = me.person ? me.person.k : 1, eye = bird ? me.birdEye || 0.4 : ride ? me.saddle + 0.95 : lerp(me.person ? me.person.eye : 1.2, 0.85, me.sit), f = lookFwd(tmp); me.eyeY = damp(me.eyeY === undefined ? me.y : me.eyeY, me.y, me.ground ? 14 : 40, dt); if (Math.abs(me.eyeY - me.y) > 1.5) me.eyeY = me.y;
-  if (!me.third && !bird && !ride) { const bob = Math.sin((me.person ? me.person.s.ph : 0) * 2) * 0.014 * clamp(me.real / 2) * me.ground; cam.position.set(me.x, me.eyeY + eye + bob, me.z); me.camD = 0.3; }
+  const k = me.person ? me.person.k : 1, eye = bird ? me.birdEye || 0.4 : ride ? me.saddle + 0.95 : lerp(me.person ? me.person.eye : 1.2, 0.85, me.sit), f = lookFwd(tmp), duck = bird || ride ? 0 : (me.duck || 0) * 0.14 * k; me.eyeY = damp(me.eyeY === undefined ? me.y : me.eyeY, me.y, me.ground ? 14 : 40, dt); if (Math.abs(me.eyeY - me.y) > 1.5) me.eyeY = me.y;
+  if (!me.third && !bird && !ride) { const bob = Math.sin((me.person ? me.person.s.ph : 0) * 2) * 0.022 * clamp(me.real / 4) * me.ground; cam.position.set(me.x, me.eyeY + eye - duck + bob, me.z); me.camD = 0.3; }
   else {
-    const far = (bird ? 1.15 : ride ? 5.2 : 3.1 * k) * (me.zoom || 1), rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw), side = bird ? 0 : 0.28, T = tmp2.set(me.x + rx * side, me.eyeY + eye * (bird ? 1.25 : 1) + (bird ? 0.05 : 0.06), me.z + rz * side);
-    let d = 0.25; const step = far / 16; while (d < far && !blockedAt(T.x - f.x * (d + 0.15), T.y - f.y * (d + 0.15), T.z - f.z * (d + 0.15))) d += step; d = Math.min(d, far);
+    const far = (bird ? 1.15 : ride ? 5.2 : 3.1 * k) * (me.zoom || 1), rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw), side = bird ? 0 : 0.28, T = tmp2.set(me.x + rx * side, me.eyeY - duck + eye * (bird ? 1.25 : 1) + (bird ? 0.05 : 0.06), me.z + rz * side);
+    let d = 0.25; const step = far / 24; while (d < far && !blockedAt(T.x - f.x * (d + 0.15), T.y - f.y * (d + 0.15), T.z - f.z * (d + 0.15))) d += step; d = Math.min(d, far);
     me.camD = d < (me.camD || 9) ? damp(me.camD || d, d, 26, dt) : damp(me.camD, d, 4, dt); cam.position.set(T.x - f.x * me.camD, T.y - f.y * me.camD, T.z - f.z * me.camD); cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.16);
-    if (!bird && me.person) me.person.group.visible = me.camD > 0.55;
+    if (!bird && me.person) me.person.group.visible = me.camD > (me.person.group.visible ? 0.5 : 0.7);      // squeezed in a corner? Look over your own shoulder instead
   }
-  cam.rotation.set(me.pitch, me.yaw, 0, "YXZ"); const fov = bird ? 74 : innerWidth < innerHeight ? 74 : 62; if (Math.abs(cam.fov - fov) > 0.1) { cam.fov = damp(cam.fov, fov, 6, dt); cam.updateProjectionMatrix(); }
+  cut3.uCut.value.set(0, (me.third || bird) && me.camD > 0.6 ? me.camD : 0);
+  cam.rotation.set(me.pitch, me.yaw, 0, "YXZ"); const fov = bird ? 74 : (innerWidth < innerHeight ? 76 : 68) * (me.sprint && me.real > 4.5 ? 1.09 : 1); if (Math.abs(cam.fov - fov) > 0.1) { cam.fov = damp(cam.fov, fov, 6, dt); cam.updateProjectionMatrix(); }
 }
 
 // ================================================================

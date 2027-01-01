@@ -66,14 +66,14 @@ export function tube(points, radii, sides = 8, vScale = 0.5) {
 export function makeGrass(scene, count, radius) {
   const R = seeded(5), g = new THREE.InstancedBufferGeometry(), pos = [], idx = [], BL = 5;
   for (let b = 0; b < BL; b++) {
-    const a = R(TAU), r = R(0.02, 0.13), ox = Math.cos(a) * r, oz = Math.sin(a) * r, f = R(TAU), h = R(0.6, 1), w = R(0.011, 0.019), lean = R(0.1, 0.42), o = pos.length / 4;
+    const a = R(TAU), r = R(0.02, 0.15), ox = Math.cos(a) * r, oz = Math.sin(a) * r, f = R(TAU), h = R(0.5, 1), w = R(0.0055, 0.0105), lean = R(0.12, 0.58), o = pos.length / 4;
     const dx = Math.cos(f), dz = Math.sin(f);
-    for (const [y, k] of [[0, 1], [0.5, 0.8], [1, 0]]) for (const s of k ? [-1, 1] : [0]) pos.push(ox + dz * w * k * s + dx * lean * y * y * h, y * h, oz - dx * w * k * s + dz * lean * y * y * h, y);
-    idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4);
+    for (const [y, k] of [[0, 1], [0.38, 0.92], [0.74, 0.6], [1, 0]]) for (const s of k ? [-1, 1] : [0]) pos.push(ox + dz * w * k * s + dx * lean * y * y * h, (y - lean * y * y * 0.3) * h, oz - dx * w * k * s + dz * lean * y * y * h, y);
+    idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4, o + 3, o + 5, o + 4, o + 4, o + 5, o + 6);      // each blade bends over in a curve
   }
   g.setAttribute("aPos", new THREE.Float32BufferAttribute(pos, 4)); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array((pos.length / 4) * 3), 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array((pos.length / 4) * 3).fill(0.577), 3)); g.setIndex(idx);
   const inst = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) inst.set([R(0, radius * 2), R(0, radius * 2), R(TAU), R()], i * 4);
+  for (let i = 0; i < count; i++) inst.set([R(0, radius * 2), R(0, radius * 2), R(TAU) + (i % 20 < 9 ? 10 : 0), R()], i * 4);      // (+10 means: one of the extra tufts that stay close to you)
   g.setAttribute("aInst", new THREE.InstancedBufferAttribute(inst, 4)); g.instanceCount = count;
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   const yards = Object.values(FARM_SPOTS).map((f) => new THREE.Vector4(f.x, f.z, YARD_W / 2, YARD_H / 2));
@@ -84,15 +84,15 @@ export function makeGrass(scene, count, radius) {
       ${GLSL_HEIGHT} uniform sampler2D uNoise, uClear;`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);")
       .replace("#include <begin_vertex>", /* glsl */`
-      vec2 c2 = uCam.xz, p2 = mod(aInst.xy - c2, 2.0 * uRadius) - uRadius + c2;
+      vec2 c2 = uCam.xz; float rad = aInst.z > 9.0 ? uRadius * 0.5 : uRadius; vec2 p2 = mod(aInst.xy - c2, 2.0 * rad) - rad + c2;
       vec2 gp = p2; float dist = distance(p2, c2);
       vec4 mk = landMask(p2); float n1 = texture2D(uNoise, p2 * 0.021).r, n2 = texture2D(uNoise, p2 * 0.09).g;
       float keep = step(aInst.w * 0.8 + 0.06, mk.a) * step(texture2D(uClear, p2 / 640.0 + 0.5).r, 0.45);
-      float tall = mix(0.24, 0.6, n1 * n1 * 1.6) * (0.75 + 0.5 * aInst.w);
+      float tall = mix(0.17, 0.5, n1 * n1 * 1.6) * (0.75 + 0.5 * aInst.w);
       for (int i = 0; i < 4; i++) { vec2 d = abs(p2 - uYards[i].xy) - uYards[i].zw; tall = mix(tall * 0.34, tall, smoothstep(-0.8, 1.2, max(d.x, d.y))); }
-      tall *= mix(0.6, 1.0, smoothstep(0.35, 0.9, mk.a)) * keep * smoothstep(uRadius, uRadius * 0.72, dist);
+      tall *= mix(0.6, 1.0, smoothstep(0.35, 0.9, mk.a)) * keep * smoothstep(rad, rad * 0.68, dist);
       float cs = cos(aInst.z), sn = sin(aInst.z); vec3 q = aPos.xyz; q.xz = mat2(cs, -sn, sn, cs) * q.xz;
-      q.xz *= (0.7 + tall) * (1.0 + dist * 0.03); q.y *= tall;
+      q.xz *= (0.7 + tall) * (1.0 + dist * 0.085); q.y *= tall;
       float gust = texture2D(uNoise, p2 * 0.012 - uTime * vec2(0.035, 0.02)).r;
       float sway = (sin(uTime * 2.1 + p2.x * 0.7 + p2.y * 0.5 + aInst.z) * 0.25 + (gust - 0.35) * 2.2) * uWind * aPos.w * aPos.w * tall * 0.55;
       q.xz += vec2(0.85, 0.5) * sway; q.y -= abs(sway) * 0.25;
@@ -103,7 +103,7 @@ export function makeGrass(scene, count, radius) {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vT; varying vec2 vP; varying float vSeed; uniform float uSnow; ${GLSL_GRASS}`)
       .replace("#include <map_fragment>", /* glsl */`
       vec3 gc = grassTint(vP) * (0.82 + 0.34 * texture2D(uNoise, vP * 0.008 + 0.5).g);
-      gc *= mix(0.62, 1.9, vT) * (0.85 + 0.3 * vSeed); gc += vec3(0.05, 0.045, 0.0) * vT * step(0.8, vSeed);
+      gc *= mix(0.5, 1.5, vT) * (0.78 + 0.44 * vSeed); gc = mix(gc, vec3(0.42, 0.36, 0.17) * (0.5 + 0.6 * vT), step(0.86, vSeed) * 0.55 * vT);      // a few dry, yellow ones
       diffuseColor.rgb = mix(gc, vec3(0.86, 0.9, 0.96), uSnow * smoothstep(0.1, 0.9, vT + 0.25));`)
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
@@ -220,6 +220,7 @@ export function leafMaterial(kind, tint = "#ffffff") {
   const t = tex(leafCanvas(kind), { repeat: kind === "pine" }); t.anisotropy = 4;
   const evergreen = kind === "pine" || kind === "palm";
   const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, color: tint });
+  m.alphaToCoverage = true;      // soft leaf edges
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: shared.uTime, uWind: shared.uWind, uSun: shared.uSun, uSnow: shared.uSnow, uSunGlow: shared.uSunGlow, uSunColor: shared.uSunColor, ...season });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime, uWind; varying vec3 vWp; varying float vTree; varying float vUp;")

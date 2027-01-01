@@ -11,7 +11,7 @@ import { KINDS3, herd, beasts, addAnimal, roomLeft, homeList, makeBaby, ready3, 
 import { makeAnimal } from "./animals.js";
 import { me, walkTo3 } from "./player.js";
 import { X, clock, give, take, have, canPay, pay, costText, icon, THINGS, pop } from "./bag.js";
-import { did, fixed, S, STEP } from "./story.js";
+import { did, fixed, S, STEP, speak } from "./story.js";
 
 const $ = (id) => document.getElementById(id), el = (tag, cls, text, to) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (to) to.append(e); return e; };
 const btn = (cls, icon3, text, fn) => { const b = el("button", cls); b.type = "button"; b.innerHTML = `<i>${icon3}</i><span></span>`; b.lastChild.textContent = text; b.addEventListener("click", fn); return b; };
@@ -27,7 +27,7 @@ export function startRanch(world) {
 function beastAt(x, y) { let best = null, bd = 1e9; for (const b of beasts.values()) { if (!b.A.group.visible || b.state === "ride") continue; const d = W.cam.position.distanceTo(b.A.group.position); if (d > 40) continue; const s = W.onScreen(b.x, b.y + b.A.height * 0.55, b.z), r = Math.max(30, (b.A.height * 0.75 * innerHeight) / (2 * Math.tan((W.cam.fov * Math.PI) / 360) * d)), m = Math.hypot(s.x - x, s.y - y); if (s.front && m < r && d < bd) { bd = d; best = b; } } return best; }
 function tapBeast(x, y) { if (me.mode !== "walk") return false; const b = beastAt(x, y); if (!b) { if (chosen) pickBeast(null); return false; } W.select(null); pickBeast(b); if (Math.hypot(b.x - me.x, b.z - me.z) > 3) go(b, () => {}); return true; }
 const go = (b, then) => { const r = 1.5 + b.A.height * 0.75; b.held = Math.max(b.held || 0, 4); if (Math.hypot(b.x - me.x, b.z - me.z) < r + 0.7) { then(); return; } walkTo3(b.x, b.z, r, () => { b.held = Math.max(b.held || 0, 3); if (Math.hypot(b.x - me.x, b.z - me.z) < r + 1.4) then(); else go(b, then); }); };
-function near3(add) { if (me.mode !== "walk") return; for (const b of beasts.values()) { if (Math.hypot(b.x - me.x, b.z - me.z) > 4) continue; const K = KINDS3[b.c.kind], r = ready3(b.c); add(b.x, b.y + b.A.height * 0.6, b.z, b.A.height * 0.5, r ? (K.gives === "milk" ? `🥛 Milk ${b.c.name}` : `🧶 ${b.c.kind === "bison" ? "Brush" : "Shear"} ${b.c.name}`) : `🖐️ Pet ${b.c.name}`, () => { pickBeast(b); if (r) milk(b); else petBeast(b); }, 1.9 + b.A.height * 0.7, { first: r ? 0.2 : -0.5 }); } }
+function near3(add) { if (me.mode !== "walk") return; for (const b of beasts.values()) { if (Math.hypot(b.x - me.x, b.z - me.z) > 4) continue; const K = KINDS3[b.c.kind], r = !window.BIRD3D.visit && ready3(b.c); add(b.x, b.y + b.A.height * 0.6, b.z, b.A.height * 0.5, r ? (K.gives === "milk" ? `🥛 Milk ${b.c.name}` : `🧶 ${b.c.kind === "bison" ? "Brush" : "Shear"} ${b.c.name}`) : `🖐️ Pet ${b.c.name}`, () => { pickBeast(b); if (r) milk(b); else petBeast(b); }, 1.9 + b.A.height * 0.7, { first: r ? 0.2 : -0.5 }); } }
 const milk = (b) => { const was = b.c.given; gather3(b); if (b.c.given !== was) did("gather3"); setTimeout(() => chosen === b && pickBeast(b), 900); };
 export function pickBeast(b) {
   chosen = b; const bar = $("birdBar"); bar.textContent = ""; bar.hidden = !b; if (!b) return; const c = b.c, K = KINDS3[c.kind], head = el("div", "bird-head", undefined, bar); el("b", "", c.name, head); const t = el("span", "trust", undefined, head); t.setAttribute("role", "img"); t.setAttribute("aria-label", `Loves you ${Math.round(c.love * 100)} percent`); for (let i = 0; i < 5; i++) el("i", "", undefined, t).style.setProperty("--f", clamp(c.love * 5 - i) * 100 + "%");
@@ -61,7 +61,12 @@ function openCook() { const b = $("cookBody"); b.textContent = ""; for (const k 
 
 // ---------- Good night! ----------
 function sleep() {
-  if (game.time > 0.2 && game.time < 0.62) { toast("You're not sleepy yet. Come back when the sun is going down!", 2200); return; } if (me.held) return; Sound.sleepy && Sound.sleepy(0); W.blink(() => { const left = (((0.24 - game.time) % 1) + 1) % 1 * SETTINGS.dayLengthSeconds; for (let t = 0; t < left; t += 5) { game.time += 5 / SETTINGS.dayLengthSeconds; if (game.time >= 1) { game.time -= 1; game.day++; game.stats.seasons[SEASONS[seasonIndex()].id] = true; } for (const id of FARM_ORDER) if (farms[id].unlocked) simulateFarm(id, 5); } updateHud(); save(); toast(["Good morning! ☀️", "Rise and shine! ☀️", "The rooster says hello! 🐓"][Math.floor(Math.random() * 3)], 2400); Sound.crow && Sound.crow(0); }, 900);
+  // Like Minecraft: you can sleep at night or in a thunderstorm, and the rain is gone when you wake up.
+  if (me.held) return; const day = game.time > 0.06 && game.time < 0.7; if (day && !isStorming()) { speak("Your bed", ["It's still daytime. Do you want to nap until the sun goes down?"], [["😴 Nap", () => snooze(0.77, "The sun is going down 🌙")], ["Not now", null]]); return; }
+  snooze(0.07);
+}
+function snooze(until, say) {
+  Sound.sleepy && Sound.sleepy(0); W.blink(() => { let left = (((until - game.time) % 1) + 1) % 1; while (left > 0) { const hop = dayStep(5); left -= hop; game.time += hop; if (game.time >= 1) { game.time -= 1; game.day++; game.stats.seasons[SEASONS[seasonIndex()].id] = true; } for (const id of FARM_ORDER) if (farms[id].unlocked) simulateFarm(id, 5); } Object.assign(weather, { left: 0, storm: 0, next: Math.max(weather.next, 600) }); updateHud(); save(); toast(say || ["Good morning! ☀️", "Rise and shine! ☀️", "The rooster says hello! 🐓"][Math.floor(Math.random() * 3)], 2400); Sound.crow && Sound.crow(0); }, 900);
 }
 // ---------- Every frame ----------
 let t = 0, rode = 0;

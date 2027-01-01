@@ -70,8 +70,8 @@ export function buildHouse(scene, id, tier, nests, need) {
   // the incubator's table
   const q = N.incubator; k.box("wood", 0.72, 0.05, 0.62, q.x, q.y - 0.05, q.z, { color: "#b58a5a", flat: true }); for (const a of [-1, 1]) for (const b of [-1, 1]) k.box("wood", 0.05, q.y - fh - 0.05, 0.05, q.x + a * 0.31, fh, q.z + b * 0.26, { color: "#8a6238" }); S.walls.push({ x0: q.x - 0.36, x1: q.x + 0.36, z0: q.z - 0.31, z1: q.z + 0.31, y0: fh - 0.3, y1: q.y + 0.4 });
   // rafters and a lantern
-  for (let i = -1; i <= 1; i++) k.box("wood", st.ridge === "z" ? w : 0.1, 0.12, st.ridge === "z" ? 0.1 : d, st.ridge === "z" ? 0 : i * w * 0.3, fh + wh - 0.06, -d / 2 + (st.ridge === "z" ? i * d * 0.3 : 0), { color: "#9a7248" });
-  const l = N.lamp; k.cyl("metal", 0.008, 0.008, 0.3, l.x, l.y, l.z, { color: "#333333", sides: 4 }); k.cyl("glow", 0.075, 0.075, 0.17, l.x, l.y - 0.2, l.z, { color: "#ffe2a8" }); k.cyl("metal", 0.1, 0.02, 0.07, l.x, l.y - 0.03, l.z, { color: "#3a3a38" }); k.cyl("metal", 0.09, 0.09, 0.03, l.x, l.y - 0.23, l.z, { color: "#3a3a38" });
+  for (let i = -1; i <= 1; i++) k.box("beam", st.ridge === "z" ? w : 0.1, 0.12, st.ridge === "z" ? 0.1 : d, st.ridge === "z" ? 0 : i * w * 0.3, fh + wh - 0.06, -d / 2 + (st.ridge === "z" ? i * d * 0.3 : 0), { color: "#9a7248" });
+  const l = N.lamp; k.cyl("lampTop", 0.008, 0.008, 0.3, l.x, l.y, l.z, { color: "#333333", sides: 4 }); k.cyl("lamp", 0.075, 0.075, 0.17, l.x, l.y - 0.2, l.z, { color: "#ffe2a8" }); k.cyl("lampTop", 0.1, 0.02, 0.07, l.x, l.y - 0.03, l.z, { color: "#3a3a38" }); k.cyl("lampTop", 0.09, 0.09, 0.03, l.x, l.y - 0.23, l.z, { color: "#3a3a38" });
   // a porch lantern by the door, and a sign
   k.cyl("glow", 0.055, 0.055, 0.14, dx + 0.82, fh + 1.55, 0.1, { color: "#ffe2a8" }); k.cyl("metal", 0.075, 0.02, 0.06, dx + 0.82, fh + 1.69, 0.1, { color: "#3a3a38" });
   // the fancier houses

@@ -42,12 +42,14 @@ export function shell(k, o) {
     for (const h of holes) {
       wall(x, h.a, 0, wh); wall(h.a, h.b, h.y1, wh); if (!h.door) wall(h.a, h.b, 0, h.y0); x = h.b;
       if (h.door) { solid(sx, h.a); sx = h.b; }
-      const f = 0.09;          // the trim around the hole
-      at(h.a - f, h.a, h.y0, h.y1 + f, "plain", trim, t + 0.1, 0); at(h.b, h.b + f, h.y0, h.y1 + f, "plain", trim, t + 0.1, 0); at(h.a, h.b, h.y1, h.y1 + f, "plain", trim, t + 0.1, 0);
+      // The trim around the hole. It pokes into the hole a tiny bit (e). If two boards end in exactly the
+      // same place, the computer can't tell which one is in front, and they flicker when you move!
+      const f = 0.09, e = 0.008;
+      at(h.a - f, h.a + e, h.y0, h.y1 + f, "plain", trim, t + 0.1, 0); at(h.b - e, h.b + f, h.y0, h.y1 + f, "plain", trim, t + 0.1, 0); at(h.a + e, h.b - e, h.y1 - e, h.y1 + f - 0.002, "plain", trim, t + 0.096, 0);
       if (!h.door) {
-        at(h.a - f, h.b + f, h.y0 - f, h.y0, "plain", trim, t + 0.17, 0.02);
+        at(h.a - f - 0.01, h.b + f + 0.01, h.y0 - f, h.y0 + e, "plain", trim, t + 0.17, 0.02);
         if (o.wire) at(h.a, h.b, h.y0, h.y1, "wire", "#ffffff", 0.01);
-        else { at(h.a, h.b, h.y0, h.y1, "glass", "#ffffff", 0.02); const m = (h.a + h.b) / 2, v = (h.y0 + h.y1) / 2; at(m - 0.02, m + 0.02, h.y0, h.y1, "plain", trim, 0.06); at(h.a, h.b, v - 0.02, v + 0.02, "plain", trim, 0.06); }
+        else { at(h.a, h.b, h.y0, h.y1, "glass", "#ffffff", 0.02); const m = (h.a + h.b) / 2, v = (h.y0 + h.y1) / 2; at(m - 0.02, m + 0.02, h.y0, h.y1, "plain", trim, 0.06); at(h.a, h.b, v - 0.02, v + 0.02, "plain", trim, 0.052); }
         if (o.shutters && side === "f") for (const g of [-1, 1]) { const c = g < 0 ? h.a - 0.28 : h.b + 0.28; at(c - 0.17, c + 0.17, h.y0 - 0.02, h.y1 + 0.02, "wood", o.shutters, 0.05, 0.1); }
       }
     }
@@ -103,7 +105,7 @@ export const turn = (x, z, rot) => (rot === 1 ? [z, -x] : rot === 2 ? [-x, -z] :
 export function put(scene, k, S, x, z, { rot = 0, y = heightAt(x, z), shadow = true } = {}) {
   const obj = k instanceof Kit ? k.glue(shadow) : k; obj.position.set(x, y, z); obj.rotation.y = rot * Math.PI / 2; obj.updateMatrixWorld(true); scene.add(obj);
   const flip = (b) => { const [ax, az] = turn(b.x0, b.z0, rot), [bx, bz] = turn(b.x1, b.z1, rot); return { x0: x + Math.min(ax, bx), x1: x + Math.max(ax, bx), z0: z + Math.min(az, bz), z1: z + Math.max(az, bz) }; };
-  const back = (4 - rot) % 4, walls = (S ? S.walls : []).map((w) => Object.assign(flip(w), { y0: y + w.y0, y1: y + w.y1, tag: w.tag })), floors = (S ? S.floors : []).map((f) => Object.assign(flip(f), { roof: f.roof, y: typeof f.y === "function" ? (a, b) => { const [lx, lz] = turn(a - x, b - z, back); return y + f.y(lx, lz); } : y + f.y }));
+  const back = (4 - rot) % 4, walls = (S ? S.walls : []).map((w) => Object.assign(flip(w), { y0: y + w.y0, y1: y + w.y1, tag: w.tag })), floors = (S ? S.floors : []).map((f) => Object.assign(flip(f), { roof: f.roof, under: f.under, porch: f.porch, y: typeof f.y === "function" ? (a, b) => { const [lx, lz] = turn(a - x, b - z, back); return y + f.y(lx, lz); } : y + f.y }));
   let r = 0.5; for (const b of [...walls, ...floors]) r = Math.max(r, Math.abs(b.x0 - x), Math.abs(b.x1 - x), Math.abs(b.z0 - z), Math.abs(b.z1 - z));
   const place = addPlace(x, z, r, walls, floors);
   return { obj, place, x, y, z, rot, S,

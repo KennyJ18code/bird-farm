@@ -13,6 +13,7 @@
   Each leg ring is     [y, z, half width, half depth]
 */
 import * as THREE from "../lib/three.module.js";
+import { shared } from "./land.js";
 import { TAU, clamp, lerp, damp, smooth, seeded } from "./world.js";
 import { V3 } from "./kit.js";
 
@@ -138,12 +139,12 @@ function buildShape(kind, L) {
      socks (how high the white socks go), roan (0-1 white hairs mixed in), spots (leopard spots on the back end), dapple, belly (lighter tummy), mane, horn, nose, wool } */
 const noiseTex = (() => { let t; return () => { if (t) return t; const N = 64, d = new Uint8Array(N * N * N), R = seeded(99), g = new Float32Array(17 ** 3).map(() => R()); const at = (x, y, z) => g[(x & 15) + (y & 15) * 16 + (z & 15) * 256]; for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) { let s = 0, a = 0.6; for (let o = 0; o < 2; o++) { const f = (o ? 16 : 8) / N, X = x * f, Y = y * f, Z = z * f, xi = Math.floor(X), yi = Math.floor(Y), zi = Math.floor(Z), u = smooth(0, 1, X - xi), v = smooth(0, 1, Y - yi), w = smooth(0, 1, Z - zi), M = o ? 15 : 7, q = (a1, b1, c1) => at(a1 & M, b1 & M, c1 & M); s += a * lerp(lerp(lerp(q(xi, yi, zi), q(xi + 1, yi, zi), u), lerp(q(xi, yi + 1, zi), q(xi + 1, yi + 1, zi), u), v), lerp(lerp(q(xi, yi, zi + 1), q(xi + 1, yi, zi + 1), u), lerp(q(xi, yi + 1, zi + 1), q(xi + 1, yi + 1, zi + 1), u), v), w); a = 0.4; } d[i] = s * 255; } t = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RedFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }; })();
 function coat(look, seed, size) {
-  const C = (c) => new THREE.Color(c), U = { uN: { value: noiseTex() }, uBase: { value: C(look.base || "#8a5a36") }, uPatch: { value: C(look.patch || "#ffffff") }, uPoint: { value: C(look.point || look.base || "#333") }, uMane: { value: C(look.mane || look.point || look.base || "#333") }, uHorn: { value: C(look.horn || "#cbb995") }, uNose: { value: C(look.nose || "#3a302c") }, uA: { value: new THREE.Vector4(look.patchAmt || 0, (look.patchSize || 1) / size, look.belt || 0, look.face || 0) }, uB: { value: new THREE.Vector4(look.pointAmt || 0, look.socks || 0, look.roan || 0, look.spots || 0) }, uC: { value: new THREE.Vector4(look.dapple || 0, look.belly || 0, seed, size) }, uSpot: { value: C(look.spot || look.base || "#333") } };
+  const C = (c) => new THREE.Color(c), U = { uSunColor: shared.uSunColor, uSunGlow: shared.uSunGlow, uWool: { value: look.wool ? 1 : 0 }, uN: { value: noiseTex() }, uBase: { value: C(look.base || "#8a5a36") }, uPatch: { value: C(look.patch || "#ffffff") }, uPoint: { value: C(look.point || look.base || "#333") }, uMane: { value: C(look.mane || look.point || look.base || "#333") }, uHorn: { value: C(look.horn || "#cbb995") }, uNose: { value: C(look.nose || "#3a302c") }, uA: { value: new THREE.Vector4(look.patchAmt || 0, (look.patchSize || 1) / size, look.belt || 0, look.face || 0) }, uB: { value: new THREE.Vector4(look.pointAmt || 0, look.socks || 0, look.roan || 0, look.spots || 0) }, uC: { value: new THREE.Vector4(look.dapple || 0, look.belly || 0, seed, size) }, uSpot: { value: C(look.spot || look.base || "#333") } };
   const m = new THREE.MeshStandardMaterial({ roughness: look.gloss ? 0.42 : 0.82 }); m.customProgramCacheKey = () => "coat";
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aTag; varying vec4 vTag; flat varying float vHard; varying vec3 vRest, vRN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTag = aTag; vHard = aTag.w; vRest = position; vRN = normal;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", /* glsl */`#include <common>
-      varying vec4 vTag; flat varying float vHard; varying vec3 vRest, vRN; uniform mediump sampler3D uN; uniform vec3 uBase, uPatch, uPoint, uMane, uHorn, uNose, uSpot; uniform vec4 uA, uB, uC;
+      varying vec4 vTag; flat varying float vHard; varying vec3 vRest, vRN; uniform vec3 uSunColor; uniform float uSunGlow; uniform mediump sampler3D uN; uniform vec3 uBase, uPatch, uPoint, uMane, uHorn, uNose, uSpot; uniform vec4 uA, uB, uC; uniform float uWool; float gFur;
       float nz(vec3 p) { return texture(uN, p).r; }`).replace("#include <color_fragment>", /* glsl */`
       vec3 p = vRest / uC.w, q = vRest * uA.y * 0.11 + uC.z; float big = nz(q) + (nz(q * 4.1) - 0.5) * 0.12, fine = nz(vRest * vec3(6.0, 1.6, 2.2) / uC.w * 1.4), edge = (nz(vRest * 3.1 / uC.w) - 0.5);
       vec3 c = uBase; float white = 0.0;
@@ -160,7 +161,13 @@ function coat(look, seed, size) {
       if (vTag.z > 0.9) c = uMane; else if (vTag.z > 0.1) c *= 0.93;
       c *= 0.86 + fine * 0.28; if (vTag.z > 0.1) c *= 0.8 + 0.4 * fine;
       if (vHard > 0.9) c = uHorn * (0.85 + 0.25 * sin(vRest.y * 260.0 / uC.w)) * (vHard < 0.99 ? 0.5 : 1.0); else if (vHard > 0.5) c = vec3(0.055, 0.045, 0.04); else if (vHard > 0.4) c = uNose; else if (vHard > 0.2) c = vec3(0.8, 0.42, 0.36);
-      diffuseColor.rgb = c;`).replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness; if (vHard > 0.2) roughnessFactor = 0.45;");
+      // real fur: thousands of little hairs lying toward the tail (and curls, if it's a sheep)
+      float soft = 1.0 - smoothstep(0.0, 0.012, fwidth(vRest.z)), hairs = nz(vRest * vec3(34.0, 30.0, 3.4) / uC.w) * 0.6 + nz(vRest * vec3(80.0, 70.0, 7.0) / uC.w) * 0.4, curls = nz(vRest * 9.0 / uC.w) * 0.55 + nz(vRest * 24.0 / uC.w) * 0.45;
+      bool wool = uWool > 0.5 && vTag.z > 0.1 && vTag.z < 0.9; gFur = (vHard > 0.2 ? 0.0 : wool ? curls * 2.0 : hairs * 0.13) * soft; if (vHard < 0.2) c *= mix(1.0, wool ? 0.66 + 0.62 * curls : 0.8 + 0.4 * hairs, soft);
+      diffuseColor.rgb = c;`).replace("#include <normal_fragment_maps>", /* glsl */`
+      { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gr = sign(dt) * (dFdx(gFur) * r1 + dFdy(gFur) * r2) * 0.014 * uC.w; normal = normalize(abs(dt) * normal - gr); }`)
+      .replace("#include <emissivemap_fragment>", `{ float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6); totalEmissiveRadiance += diffuseColor.rgb * uSunColor * rim * 0.3 * uSunGlow * step(vHard, 0.2); }      // light shining through the fuzz
+      `).replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness; if (vHard > 0.2) roughnessFactor = 0.45;");
   };
   return m;
 }
@@ -172,7 +179,7 @@ export function makeAnimal(kind, look, seed = 0.3) {
   const t1 = bone("t1", root, 0, S.tail[1], S.tail[0]); bone("t2", t1, 0, S.tail[1] * 0.72, S.tail[0] - 0.06);
   [["FL", S.front, 1], ["FR", S.front, -1], ["HL", S.hind, 1], ["HR", S.hind, -1]].forEach(([n, G, g]) => { const u = bone("u" + n, root, g * G.x, G.up[0], G.up[1]), l = bone("l" + n, u, g * G.x, G.low[0], G.low[1]); bone("h" + n, l, g * G.x, G.hoof[0], G.hoof[1]); });
   const mesh = new THREE.SkinnedMesh(geo, mat), group = new THREE.Group(); mesh.add(root); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh);
-  const at = head.userData.at, [ex, ey, ez, er] = S.eye, lidM = new THREE.MeshStandardMaterial({ color: new THREE.Color(look.face === 1 ? look.patch || "#fff" : look.base || "#8a5a36").multiplyScalar(0.8), roughness: 0.9 }), lids = []; for (const g of [1, -1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(er, 14, 10), eyeM); e.position.set(g * ex * (look.wide || 1) * 0.97, ey - at.y, ez - at.z); head.add(e); const l = new THREE.Mesh(new THREE.SphereGeometry(er * 1.12, 14, 8, 0, TAU, 0, Math.PI / 2), lidM); l.rotation.set(0, 0, -g * 0.5); e.add(l); lids.push(l); }
+  const at = head.userData.at, [ex, ey, ez, er] = S.eye, lidM = new THREE.MeshStandardMaterial({ color: new THREE.Color(look.face === 1 ? look.patch || "#fff" : look.base || "#8a5a36").multiplyScalar(0.8), roughness: 0.9 }), lids = []; for (const g of [1, -1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(er * 1.2, 18, 14), eyeM); e.position.set(g * ex * (look.wide || 1) * 0.97, ey - at.y, ez - at.z); head.add(e); const l = new THREE.Mesh(new THREE.SphereGeometry(er * 1.12, 14, 8, 0, TAU, 0, Math.PI / 2), lidM); l.rotation.set(0, 0, -g * 0.5); e.add(l); lids.push(l); }
   const sc = look.size || 1; group.scale.setScalar(sc);
   return { kind, group, mesh, J, S, size: sc, look, s: { ph: 0, blink: 2, graze: 0, lie: 0, w: 0, t: Math.random() * 20, ear: 0, seat: 0 }, lids, height: S.back * sc, dispose() { mat.dispose(); lidM.dispose(); mesh.skeleton.dispose(); group.traverse((o) => { if (o.geometry && o !== mesh) o.geometry.dispose(); }); } };
 }

@@ -64,6 +64,7 @@ export function titleScreen(world, play) {
   maker.world = world; const box = $("farmers"); box.textContent = ""; const go = () => { $("title").classList.add("gone"); play(); document.body.classList.add("playing"); };
   const start = () => { if (G3.fresh) { Sound.unlock(); $("title").classList.add("away"); openMaker(true, go); } else go(); };
   $("playBtn").textContent = G3.visit ? `Visit ${G3.visit.name}'s farm` : G3.fresh ? "Make your farmer" : `Play as ${G3.farmer.name}`; $("playBtn").addEventListener("click", start);
+  if (G3.visit) { const b = document.createElement("button"); b.type = "button"; b.className = "farmer"; b.textContent = "🏠 Go back home"; b.addEventListener("click", () => { location.search = `?who=${G3.farmer.id}`; }); box.append(b); return; }
   for (const f of G3.farmers) { if (f.id === G3.farmer.id && !G3.fresh) continue; const b = document.createElement("button"); b.type = "button"; b.className = "farmer"; b.textContent = `🧑‍🌾 ${f.name}`; b.addEventListener("click", () => { location.search = `?who=${f.id}`; }); box.append(b); }
   if (G3.farmers.length && !G3.fresh && G3.farmers.length < 6) { const b = document.createElement("button"); b.type = "button"; b.className = "farmer"; b.textContent = "➕ New farmer"; b.addEventListener("click", () => { location.search = "?new"; }); box.append(b); }
 }

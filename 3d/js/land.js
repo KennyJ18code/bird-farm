@@ -7,7 +7,7 @@
   (the parts inside the `backticks`).
 */
 import * as THREE from "../lib/three.module.js";
-import { GRID, STEP, SIZE, HALF, heights, mask, recipe, heightAt, CREEK, LAKE, POOLS, SEA, clamp, lerp, smooth, creekAt } from "./world.js";
+import { GRID, STEP, SIZE, HALF, heights, mask, recipe, heightAt, CREEK, LAKE, POOLS, SEA, clamp, lerp, smooth, creekAt, ridged } from "./world.js";
 import { groundArrays, noiseTexture } from "./textures.js";
 
 // ---------- Numbers that every shader shares ----------
@@ -41,6 +41,21 @@ float landH(vec2 p){ return texture2D(uHeights, landUV(p)).r; }
 vec4 landMask(vec2 p){ return texture2D(uMask, landUV(p)); }`;
 export { GLSL_HEIGHT };
 
+// ---------- Like a filter on a photo ----------
+// Real grass is duller than you'd think, real shade is a little blue, and real sunshine is a
+// little yellow. This runs on every dot of the finished picture, right before you see it.
+THREE.ShaderChunk.tonemapping_fragment = /* glsl */`
+#if defined( TONE_MAPPING )
+ gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
+ { vec3 c = gl_FragColor.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+   float green = clamp((c.g - max(c.b, c.r * 0.92)) / max(c.g, 1e-4) * 1.6, 0.0, 1.0);
+   c = mix(c, l * vec3(1.13, 0.98, 0.66), green * 0.3);                         // calm the greens down toward olive
+   c = mix(vec3(l), c, 0.95);
+   c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);                                    // a bit more light and dark
+   c *= mix(vec3(0.95, 0.99, 1.07), vec3(1.025, 1.0, 0.965), smoothstep(0.02, 0.5, l));   // cool shade, warm sun
+   gl_FragColor.rgb = clamp(c, 0.0, 1.0); }
+#endif`;
+
 // ---------- Softer, more real-looking distance haze (for every material) ----------
 THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG\n varying vec3 vFogV;\n#endif`;
 THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG\n vFogV = mvPosition.xyz;\n#endif`;
@@ -50,7 +65,7 @@ THREE.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
  float fogY = cameraPosition.y + dot(vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y) * 0.0 + vec3(viewMatrix[1].x, viewMatrix[1].y, viewMatrix[1].z), vFogV);
  float fogA = 1.0 - exp(-pow(fogD * fogDensity, 1.35));
  fogA *= mix(1.0, 0.55, smoothstep(10.0, 110.0, fogY));
- vec3 fogC = fogColor;
+ vec3 fogC = fogColor * mix(vec3(1.0), vec3(0.74, 0.88, 1.06), 0.75 * smoothstep(60.0, 700.0, fogD));      // far away things turn blue
  #if NUM_DIR_LIGHTS > 0 && (defined(STANDARD) || defined(LAMBERT))
   fogC += directionalLights[0].color * 0.055 * pow(max(dot(normalize(vFogV), directionalLights[0].direction), 0.0), 6.0);
  #endif
@@ -79,29 +94,39 @@ export function makeLand(scene) {
       .replace("#include <map_fragment>", /* glsl */`
       vec2 P = vW.xz; vec2 wob = texture2D(uNoise, P * 0.11).rg + texture2D(uNoise, P * 0.37).ba * 0.5 - 0.75; vec4 mk = texture2D(uMask, landUV(P + wob * 2.2)); vec3 wn = normalize(vWN);
       float nz = texture2D(uNoise, P * 0.031).r, nz2 = texture2D(uNoise, P * 0.17).g, far = smoothstep(18.0, 110.0, distance(vW, cameraPosition));
+      float outer = smoothstep(0.0, 70.0, max(abs(P.x), abs(P.y)) - ${HALF.toFixed(1)}), fn = 0.0;
+      if (outer > 0.0) { fn = texture2D(uNoise, vec2(P.x + vW.y * 1.7, P.y - vW.y * 1.1) * 0.0042).r - 0.5 + 0.5 * (texture2D(uNoise, vec2(P.x - vW.y * 2.3, P.y + vW.y) * 0.013).g - 0.5); wn = normalize(wn + outer * vec3(fn * 0.9, 0.0, (texture2D(uNoise, P * 0.0061 + 0.4).b - 0.5) * 0.9)); }
       float steep = 1.0 - wn.y;
       vec2 uv1 = P * 0.42, uv2 = mat2(0.8, -0.6, 0.6, 0.8) * P * 0.11;
       // each layer: its picture, and how much of it we want here
       float wRock = smoothstep(0.17, 0.33, steep + (nz - 0.5) * 0.16 + smoothstep(36.0, 70.0, vW.y) * 0.1);
       float wDirt = mk.r, wSand = mk.g, wWood = mk.b;
       vec4 gA = mix(texture(uGround, vec3(uv1, 0.0)), texture(uGround, vec3(uv2 * 1.7, 0.0)), 0.35 + far * 0.4);
-      vec4 dA = mix(texture(uGround, vec3(uv1 * 0.9, 1.0)), texture(uGround, vec3(uv2, 1.0)), 0.3 + far * 0.4);
-      vec4 sA = mix(texture(uGround, vec3(uv1 * 0.8, 3.0)), texture(uGround, vec3(uv2, 3.0)), 0.35);
-      vec4 fA = mix(texture(uGround, vec3(uv1 * 1.1, 4.0)), texture(uGround, vec3(uv2 * 1.4, 4.0)), 0.3);
+      // Only look up mud, sand, leaves and rock where there is some. Skipping the rest makes the game much faster.
+      // (dx, dy: how fast the ground goes by from one dot to the next. The computer needs that to pick a picture size.)
+      vec3 dx = dFdx(vW), dy = dFdy(vW); vec2 d1 = dx.xz * 0.42, e1 = dy.xz * 0.42; mat2 M2 = mat2(0.8, -0.6, 0.6, 0.8) * 0.11; vec2 d2 = M2 * dx.xz, e2 = M2 * dy.xz;
+      #define GT(uvv, idx, gx, gy) textureGrad(uGround, vec3(uvv, idx), gx, gy)
+      vec4 dA = vec4(0.0), sA = vec4(0.0), fA = vec4(0.0), rA = vec4(0.0);
+      if (wDirt > 0.004) dA = mix(GT(uv1 * 0.9, 1.0, d1 * 0.9, e1 * 0.9), GT(uv2, 1.0, d2, e2), 0.3 + far * 0.4);
+      if (wSand > 0.004) sA = mix(GT(uv1 * 0.8, 3.0, d1 * 0.8, e1 * 0.8), GT(uv2, 3.0, d2, e2), 0.35);
+      if (wWood > 0.004) fA = mix(GT(uv1 * 1.1, 4.0, d1 * 1.1, e1 * 1.1), GT(uv2 * 1.4, 4.0, d2 * 1.4, e2 * 1.4), 0.3);
       // rock is painted from the side so cliffs don't look stretched
       vec3 bw = pow(abs(wn), vec3(4.0)); bw /= bw.x + bw.y + bw.z;
-      vec4 rA = texture(uGround, vec3(vW.zy * 0.16, 2.0)) * bw.x + texture(uGround, vec3(P * 0.16, 2.0)) * bw.y + texture(uGround, vec3(vW.xy * 0.16, 2.0)) * bw.z;
-      vec4 rB = texture(uGround, vec3(vW.zy * 0.035, 2.0)) * bw.x + texture(uGround, vec3(P * 0.035, 2.0)) * bw.y + texture(uGround, vec3(vW.xy * 0.035, 2.0)) * bw.z;
-      rA = mix(rA, rB, 0.3 + far * 0.45);
+      if (wRock > 0.004) {
+        rA = GT(vW.zy * 0.16, 2.0, dx.zy * 0.16, dy.zy * 0.16) * bw.x + GT(P * 0.16, 2.0, dx.xz * 0.16, dy.xz * 0.16) * bw.y + GT(vW.xy * 0.16, 2.0, dx.xy * 0.16, dy.xy * 0.16) * bw.z;
+        vec4 rB = GT(vW.zy * 0.035, 2.0, dx.zy * 0.035, dy.zy * 0.035) * bw.x + GT(P * 0.035, 2.0, dx.xz * 0.035, dy.xz * 0.035) * bw.y + GT(vW.xy * 0.035, 2.0, dx.xy * 0.035, dy.xy * 0.035) * bw.z;
+        rA = mix(rA, rB, 0.3 + far * 0.45);
+      }
       vec3 col = grassTint(P) * (0.3 + gA.r * 2.5); float hgt = gA.a; vec3 nn = texture(uGroundN, vec3(uv1, 0.0)).xyz; gRough = 0.96;
-      #define LAYER(w, tx, uvv, idx, rr) { float k = smoothstep(0.0, 0.34, (w) * 1.34 - (1.0 - (w)) * 0.0 + (tx.a - hgt) * 0.5 * step(0.01, w) * (1.0 - w) - 0.17 + (w) * 0.17); k = clamp(k, 0.0, 1.0) * step(0.004, w); col = mix(col, tx.rgb, k); nn = mix(nn, texture(uGroundN, vec3(uvv, idx)).xyz, k); hgt = mix(hgt, tx.a, k); gRough = mix(gRough, rr, k); }
-      LAYER(wWood * 0.9, fA, uv1 * 1.1, 4.0, 0.95)
-      LAYER(wSand, sA, uv1 * 0.8, 3.0, 0.88)
-      LAYER(wDirt, dA, uv1 * 0.9, 1.0, 0.94)
+      #define LAYER(w, tx, uvv, idx, rr, gx, gy) if ((w) > 0.004) { float k = smoothstep(0.0, 0.34, (w) * 1.34 - (1.0 - (w)) * 0.0 + (tx.a - hgt) * 0.5 * step(0.01, w) * (1.0 - w) - 0.17 + (w) * 0.17); k = clamp(k, 0.0, 1.0) * step(0.004, w); col = mix(col, tx.rgb, k); nn = mix(nn, textureGrad(uGroundN, vec3(uvv, idx), gx, gy).xyz, k); hgt = mix(hgt, tx.a, k); gRough = mix(gRough, rr, k); }
+      LAYER(wWood * 0.9, fA, uv1 * 1.1, 4.0, 0.95, d1 * 1.1, e1 * 1.1)
+      LAYER(wSand, sA, uv1 * 0.8, 3.0, 0.88, d1 * 0.8, e1 * 0.8)
+      LAYER(wDirt, dA, uv1 * 0.9, 1.0, 0.94, d1 * 0.9, e1 * 0.9)
       vec3 mossy = mix(rA.rgb, grassTint(P) * 0.8, 0.35 * smoothstep(0.45, 0.8, nz2) * (1.0 - smoothstep(30.0, 60.0, vW.y)));
-      { vec4 tx = vec4(mossy * 0.95, rA.a); LAYER(wRock, tx, P * 0.16, 2.0, 0.85) }
+      { vec4 tx = vec4(mossy * 0.95, rA.a); LAYER(wRock, tx, P * 0.16, 2.0, 0.85, dx.xz * 0.16, dy.xz * 0.16) }
       // snow: always on the mountaintops, and everywhere in winter
-      float sn = smoothstep(56.0, 74.0, vW.y + (nz - 0.5) * 26.0) * smoothstep(0.62, 0.8, wn.y + nz2 * 0.12);
+      col = mix(col, mix(vec3(0.17, 0.165, 0.16), vec3(0.36, 0.34, 0.31), clamp(fn * 1.6 + 0.5, 0.0, 1.0)), outer * wRock * 0.75);
+      float sn = smoothstep(56.0 + outer * 42.0, 74.0 + outer * 90.0, vW.y + (nz - 0.5) * 26.0 + fn * 90.0 * outer) * smoothstep(0.62, 0.8, wn.y + nz2 * 0.12 + fn * 0.3 * outer);
       sn = max(sn, uSnow * smoothstep(0.35, 0.75, wn.y * 0.9 + nz2 * 0.35 - hgt * 0.12 - wDirt * 0.25) * step(1.0, vW.y + 0.6));
       col = mix(col, vec3(0.86, 0.9, 0.96) * (0.92 + 0.1 * nz2), sn); nn = mix(nn, vec3(0.5, 0.5, 1.0), sn * 0.75); gRough = mix(gRough, 0.62, sn);
       // big soft light and dark patches so it never looks the same twice
@@ -135,15 +160,18 @@ export function makeLand(scene) {
   }
   // Far-off land you can see but never reach
   {
-    const N = 97, R = 1900, pos = new Float32Array(N * N * 3), idx = [], ax = (i) => { const t = (i / (N - 1)) * 2 - 1; return Math.sign(t) * Math.pow(Math.abs(t), 1.7) * R; };
+    const N = 161, R = 1900, pos = new Float32Array(N * N * 3), idx = [], ax = (i) => { const t = (i / (N - 1)) * 2 - 1; return Math.sign(t) * Math.pow(Math.abs(t), 1.7) * R; };
+    const crag = (x, z) => { const d = Math.max(Math.abs(x), Math.abs(z)) - HALF, h = recipe(x, z); return smooth(40, 320, d) * clamp((h - 14) / 60, 0, 1.3) * (ridged(x * 0.0052, z * 0.0052, 3) - 0.38) * 120; };      // sharp ridges on the far mountains
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = ax(i), z = ax(j), inside = Math.abs(x) < HALF - 6 && Math.abs(z) < HALF - 6;
-      pos.set([x, inside ? heightAt(x, z) - 14 : recipe(x, z) - 0.25 * smooth(HALF + 40, HALF, Math.max(Math.abs(x), Math.abs(z))) + smooth(500, 1500, -z) * 90, z], (j * N + i) * 3);
+      pos.set([x, inside ? heightAt(x, z) - 14 : recipe(x, z) - 0.25 * smooth(HALF + 40, HALF, Math.max(Math.abs(x), Math.abs(z))) + smooth(500, 1500, -z) * 90 + crag(x, z), z], (j * N + i) * 3);
       if (i < N - 1 && j < N - 1) { const k = j * N + i; idx.push(k, k + N, k + 1, k + 1, k + N, k + N + 1); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; land.add(m);
   }
+  // Draw the ground almost last (and the sky after that), so we don't paint what a barn or a tree is covering anyway
+  for (const m of land.children) m.renderOrder = 10;
   scene.add(land);
   return land;
 }
@@ -202,7 +230,7 @@ export function makeSky(scene) {
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), mat);
-  m.frustumCulled = false; m.renderOrder = -10; m.name = "sky";
+  m.frustumCulled = false; m.renderOrder = 20; m.name = "sky";
   scene.add(m);
   return m;
 }
@@ -285,10 +313,10 @@ export function makeWater(scene) {
 const KEYS = [
   [0.000, "#1a2a52", "#6d6a8e", "#ffb27a", 0.25, 0.42],
   [0.030, "#3f68a8", "#f0b48e", "#ffb070", 1.5, 0.62],
-  [0.080, "#3d86cf", "#e6dccb", "#ffdcae", 2.9, 0.9],
-  [0.200, "#2f7fd0", "#bcdcee", "#fff0d8", 3.7, 1.05],
-  [0.500, "#2f7fd0", "#bcdcee", "#fff0d8", 3.7, 1.05],
-  [0.640, "#3a7cc4", "#e2d8c4", "#ffd9a0", 3.3, 0.92],
+  [0.080, "#3d86cf", "#e6dccb", "#ffd6a0", 3.3, 0.86],
+  [0.200, "#2b74c4", "#b9d6e8", "#ffedcf", 4.25, 1.0],
+  [0.500, "#2b74c4", "#b9d6e8", "#ffedcf", 4.25, 1.0],
+  [0.640, "#3a7cc4", "#e2d8c4", "#ffd394", 3.75, 0.88],
   [0.715, "#40609c", "#f2c8a4", "#ffc48a", 2.7, 0.75],
   [0.755, "#37457e", "#e79c80", "#ff9a66", 1.5, 0.6],
   [0.800, "#151d42", "#4c4468", "#8aa0d8", 0.35, 0.34],

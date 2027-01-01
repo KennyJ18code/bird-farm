@@ -36,9 +36,9 @@ vec3 featherColor(vec2 q, float id, vec3 c1, vec3 c2, float fade, bool single){
   m = max(m, vP2.w * step(0.55, hash1(id * 2.3)) * smoothstep(0.2, 0.0, abs(hash1(id + 0.7) - 0.5) - 0.3) * smoothstep(0.9, 0.3, tipR + 0.4 * sin(q.x * 9.0 + id * 40.0)));
   c = mix(c, c2, m);
   // barbs: the tiny hairs along a feather, and the stiff shaft in the middle
-  float barb = sin((q.y * 26.0 - abs(q.x) * 9.0) * (single ? 3.2 : 1.0)); c *= 1.0 + 0.07 * barb * fade; c *= 1.0 + 0.22 * smoothstep(0.1, 0.0, abs(q.x)) * fade * step(0.02, dot(c, vec3(0.33)));
-  c *= mix(1.0, 0.72 + 0.34 * smoothstep(0.0, 0.5, q.y), fade * (single ? 0.35 : 0.9));                // tucked under the feather above
-  gTilt = vec2(q.x * 0.5, -0.22 + 0.9 * smoothstep(0.8, 1.05, tipR)) * fade; gTilt.y += barb * 0.05 * fade; gEdge = tipR;
+  float barb = sin((q.y * 26.0 - abs(q.x) * 9.0) * (single ? 3.2 : 1.0)); c *= 1.0 + 0.09 * barb * fade * (0.6 + 0.4 * sin(q.x * 40.0 + id)); c *= 1.0 + 0.1 * smoothstep(0.1, 0.0, abs(q.x)) * fade * step(0.02, dot(c, vec3(0.33)));
+  c *= mix(1.0, 0.8 + 0.24 * smoothstep(0.0, 0.62, q.y), fade * (single ? 0.35 : 0.9));                // tucked under the feather above
+  gTilt = vec2(q.x * 0.5, -0.16 + 0.5 * smoothstep(0.7, 1.05, tipR)) * fade; gTilt.y += barb * 0.05 * fade; gEdge = tipR;
   return c;
 }
 vec3 plumage(vec2 f, vec3 c1, vec3 c2){           // rows and rows of overlapping feathers, like roof tiles
@@ -52,7 +52,7 @@ vec3 plumage(vec2 f, vec3 c1, vec3 c2){           // rows and rows of overlappin
   return c;
 }`;
 export const birdUniforms = { uTime: shared.uTime, uSun: shared.uSun, uSunColor: shared.uSunColor, uSunGlow: shared.uSunGlow };
-function featherMaterial(show) {
+export function featherMaterial(show) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide, vertexColors: true });
   m.userData.uFan = { value: 0 }; m.userData.uShake = { value: 0 }; m.userData.uWet = { value: 0 };
   m.customProgramCacheKey = () => (show ? "birdshow" : "bird");
@@ -80,6 +80,7 @@ function featherMaterial(show) {
         if (q.y < 0.72 && abs(q.x) > 0.3 + 0.7 * abs(sin(q.y * 70.0))) discard; sheenA = 0.45; gRough = 0.4;
       }
       else { vec2 dp = vec2(vF.x * 9.0, vF.y * 2.2 + sin(vF.x * 5.0)); float ix = floor(dp.x), h = hash1(ix * 1.3 + floor(dp.y + hash1(ix)) * 7.1), s2 = sin(dp.x * 6.2832), df = 1.0 - smoothstep(0.2, 0.7, fwidth(dp.x)); base *= 1.0 + ((h - 0.5) * 0.2 + s2 * 0.07) * df; gTilt = vec2(s2 * 0.35, (fract(dp.y + hash1(ix)) - 0.5) * 0.3) * df; gRough = 0.95; }
+      base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.84) * mix(1.0, 0.86, smoothstep(0.1, 0.5, base.r - base.b));      // (real feathers aren't as bright as paint)
       base *= 1.0 - 0.3 * uWet; gRough *= 1.0 - 0.45 * uWet;
       diffuseColor.rgb = base;`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;")

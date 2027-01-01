@@ -42,6 +42,17 @@ html, body { background: #9cc3dc; overflow: hidden; }
 .pad { position: fixed; z-index: 8; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; background: rgba(255, 255, 255, .2); border: 2px solid rgba(255, 255, 255, .5); box-sizing: border-box; pointer-events: none; }
 .nub { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255, 255, 255, .8); }
 
+/* ---------- The arrow pad (like Minecraft Pocket Edition) ---------- */
+.dpad { --c: 62px; position: fixed; z-index: 11; left: calc(env(safe-area-inset-left, 0px) + 16px); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); display: none; grid-template-columns: repeat(3, var(--c)); grid-auto-rows: var(--c); gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.dpad b { display: grid; place-items: center; font-size: 25px; font-weight: 400; color: rgba(255, 255, 255, .92); text-shadow: 0 1px 3px rgba(0, 0, 0, .5); background: rgba(40, 40, 40, .34); border: 2px solid rgba(255, 255, 255, .38); border-radius: 10px; box-sizing: border-box; pointer-events: none; }
+.dpad b.x { visibility: hidden; } .dpad b.c { visibility: hidden; font-size: 20px; } .dpad.fwd b.c { visibility: visible; }
+.dpad b.on { background: rgba(255, 255, 255, .5); } .dpad b.mid { font-size: 18px; } .dpad b.sneaking { background: rgba(255, 207, 82, .75); color: #3a2616; text-shadow: none; }
+body.as-bird .dpad .mid, body.as-ride .dpad .mid { opacity: .3; }
+@media (pointer: coarse) { body.playing.dpad-on .dpad { display: grid; } }
+body.talking .dpad, body.egg-close .dpad, .three.making .dpad { display: none !important; }
+#btnJump { touch-action: none; }
+@media (pointer: coarse) { #btnJump { width: 84px; height: 84px; border-radius: 20px; margin-top: 8px; } #btnJump i { font-size: 34px; } }
+
 /* ---------- Buttons down the right side ---------- */
 .side { position: fixed; z-index: 11; right: calc(env(safe-area-inset-right, 0px) + 14px); bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: flex; flex-direction: column; gap: 10px; align-items: flex-end; visibility: hidden; }
 .playing .side { visibility: visible; }
@@ -158,7 +169,7 @@ body.building #btnTreat, body.building #btnView { display: none; }
 .bag-item { background: var(--paper); border-radius: 18px; padding: 10px 12px; min-width: 74px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 800; color: var(--ink-soft); }
 .bag-item i { font-style: normal; font-size: 30px; }
 .bag-item b { font-size: 18px; color: var(--ink); }
-#journalBody h3, #stockBody h3, #herdBody h3 { margin: 18px 0 10px; font-size: 20px; }
+#journalBody h3, #mailBody h3, #stockBody h3, #herdBody h3 { margin: 18px 0 10px; font-size: 20px; }
 .ask { background: var(--paper); border-radius: 18px; padding: 12px 16px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 5px; font-size: 16px; font-weight: 700; }
 .ask b { font-size: 17px; font-weight: 900; }
 .ask em { font-style: normal; color: var(--ink-soft); font-weight: 800; }
@@ -213,3 +224,126 @@ body.building #btnTreat, body.building #btnView { display: none; }
   .bird-bar .act { padding: 9px 13px; font-size: 14px; }
   .use { left: calc(50% - 37px); max-width: calc(100vw - 100px); }
 }
+
+/* ---------- Holding an egg (js/closeup.js) ---------- */
+#egg3 { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding: 20px 20px calc(26px + env(safe-area-inset-bottom)); touch-action: none; user-select: none; -webkit-user-select: none; }
+#egg3[hidden] { display: none; }
+#egg3Text { margin: 0; max-width: 560px; text-align: center; color: #fff; font-weight: 800; font-size: 20px; line-height: 1.35; text-wrap: balance; background: rgba(50, 28, 14, .62); border-radius: 22px; padding: 12px 20px; pointer-events: none; }
+#egg3Row { display: flex; gap: 12px; min-height: 58px; }
+.egg3-btn { font: inherit; font-weight: 800; font-size: 19px; color: #3a2616; background: #fff7e6; border: 0; border-radius: 99px; padding: 15px 28px; min-height: 58px; white-space: nowrap; }
+@media (max-width: 480px) { .egg3-btn { font-size: 17px; padding: 14px 20px; } #egg3Text { font-size: 18px; } }
+.egg3-btn.big { background: #ffcf52; }
+.egg3-btn:active { transform: scale(.96); }
+body.egg-close :is(.hud, .side, .use, .bird-bar, .hint, .quest, .toast) { visibility: hidden; }
+@media (max-height: 480px) { #egg3 { gap: 8px; padding-bottom: 12px; } #egg3Text { font-size: 16px; padding: 8px 16px; } .egg3-btn { min-height: 46px; padding: 10px 22px; } #egg3Row { min-height: 46px; } }
+
+/* ---------- The mailbox and visiting (js/friends.js) ---------- */
+body.visiting :is(.hud, #btnBuild) { display: none !important; }
+#mailBody .acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; }
+#mailBody .act.wide { font: inherit; font-weight: 800; font-size: 16px; color: var(--ink); background: var(--fill); border: 0; border-radius: 99px; padding: 13px 20px; min-height: 48px; width: auto; flex: none; }
+.paste { display: flex; gap: 10px; margin-bottom: 20px; }
+.paste input, .egg-link { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 700; color: var(--ink); background: var(--paper); border: 2px solid var(--fill); border-radius: 16px; padding: 10px 14px; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
+.egg-link { width: 100%; height: 74px; word-break: break-all; }
+
+/* make room for the arrow pad */
+@media (max-width: 700px), (max-height: 480px) { .dpad { --c: 50px; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); } .dpad b { font-size: 20px; } }
+@media (pointer: coarse) and (max-width: 700px) { #btnJump { width: 66px; height: 66px; } }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) { body.dpad-on .use { bottom: calc(env(safe-area-inset-bottom, 0px) + 184px); } body.dpad-on .bird-bar { bottom: calc(env(safe-area-inset-bottom, 0px) + 250px); } }
+
+/* ================================================================
+   WOOD AND PAPER: the 3D farm's own menus (see js/menu.js)
+   Things floating over the world are dark and see-through, like in
+   Minecraft. Pages are paper on a wooden board, with item slots.
+   ================================================================ */
+.three {
+  --ink: #38240f; --ink-soft: #6b4e2c; --paper: #f1e5c8; --sheet: #e7d6b0; --fill: rgba(92, 60, 24, .16); --disabled: #c3b08a; --barn: #55803a; --barn-deep: #3f632a; --straw: #e8b93c;
+  --see: rgba(28, 22, 16, .56); --bevel: inset 0 2px 0 rgba(255, 255, 255, .32), inset 0 -4px 0 rgba(0, 0, 0, .24), 0 2px 5px rgba(30, 18, 6, .35); --dent: inset 2px 3px 0 rgba(66, 40, 12, .3), inset -2px -2px 0 rgba(255, 250, 232, .6);
+}
+
+/* ---------- Over the world ---------- */
+.three .glass { background: var(--see); color: #fff; border: 2px solid rgba(255, 255, 255, .2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.three .hud > :not(#basket), .three .hud-right { display: none; }
+.three .basket { border-radius: 10px; height: 46px; min-height: 46px; padding: 0 16px 0 11px; }
+.three .quest { top: calc(env(safe-area-inset-top, 0px) + 70px); border-radius: 10px; color: #fff; }
+.three .quest em { color: #e6d3a4; }
+.three .hint, .three .toast { border-radius: 10px; color: #fff; }
+.three .hint { top: calc(env(safe-area-inset-top, 0px) + 150px); }
+.three .bird-bar { border-radius: 14px; background: rgba(28, 22, 16, .68); }
+.three .act, .three .talk-btn, .three .chip { border-radius: 8px; background: #c9a873; color: var(--ink); box-shadow: var(--bevel); }
+.three .act.be, .three .chip.on, .three .talk-btn:first-child { background: var(--barn); color: #fff; }
+.three .use { border-radius: 10px; box-shadow: var(--bevel); bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); }
+.three .play, .three .buy, .three .egg3-btn { border-radius: 10px; box-shadow: var(--bevel); }
+.three .farmer { border-radius: 10px; background: #c9a873; box-shadow: var(--bevel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ---------- The hotbar ---------- */
+.three .side { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); margin: 0 auto; width: fit-content; flex-direction: row; gap: 4px; padding: 4px; background: var(--see); border: 2px solid rgba(255, 255, 255, .2); border-radius: 12px; }
+.three .tool { position: relative; width: 68px; height: 64px; border-radius: 8px; background: rgba(255, 255, 255, .1); border: 2px solid rgba(255, 255, 255, .16); color: #fff; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; font-size: 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.three .tool:active, .three .tool.on { background: rgba(255, 255, 255, .34); }
+.three #btnJump { position: fixed; right: calc(env(safe-area-inset-right, 0px) + 18px); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); background: var(--see); margin: 0; }
+.dot::after { content: ""; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: #e5452c; box-shadow: 0 0 0 2px #fff; }
+body.visiting #btnMenu { display: none; }
+
+/* ---------- The board and its paper ---------- */
+.three .scrim { background: rgba(14, 9, 4, .5); }
+.three .sheet, .three .maker, .three .talk, .three .big-card, .three .build-box { border: 15px solid transparent; border-radius: 16px; background: var(--parch, #e7d6b0) padding-box, var(--wood, #7d5230) border-box; background-size: 300px, 380px; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 18px 50px rgba(10, 6, 2, .55), inset 0 0 0 2px rgba(50, 28, 8, .55), inset 0 3px 14px rgba(60, 34, 8, .4); }
+.three .sheet { top: 0; bottom: 0; margin: auto 0; height: fit-content; width: min(780px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 14px 20px 16px; transform: translate(-50%, 26px) scale(.97); opacity: 0; transition: transform .26s cubic-bezier(.2, .9, .3, 1), opacity .2s; }
+.three .sheet.open { transform: translate(-50%, 0); opacity: 1; }
+.three .sheet.flip { transition: none; }
+.three .sheet.hub { left: calc(50% + 42px); width: min(900px, calc(100vw - 124px)); height: min(740px, calc(100dvh - 40px)); }
+.three .card.sheet { max-width: 640px; }
+.three .grabber { display: none; }
+.three .sheet-head h2 { font-size: 28px; letter-spacing: -.01em; }
+.three .close { width: 44px; height: 44px; border-radius: 8px; background: #a8442c; color: #fff; box-shadow: var(--bevel); }
+.three .segmented { border-radius: 10px; padding: 3px; background: rgba(66, 40, 12, .2); box-shadow: inset 0 2px 3px rgba(50, 28, 8, .3); }
+.three .seg { height: 40px; border-radius: 7px; } .three .seg.on { background: #f6ecd2; box-shadow: var(--bevel); }
+.three .tile, .three .b-item, .three .bag-item, .three .ask, .three .flock-row, .three .gene { border-radius: 8px; background: #d9c497; box-shadow: var(--dent); }
+.three .tile.locked { opacity: .6; } .three .tile.breed-only { background: #cfc792; }
+.three .ask.ok { box-shadow: inset 0 0 0 3px #55803a; }
+.three .buy:disabled { box-shadow: none; color: #6b5636; }
+.three .shop-pic, .three .stock-pic { border-radius: 8px !important; }
+.three .close:active, .three .buy:active:not(:disabled), .three .act:active, .three .chip:active { transform: translateY(2px); filter: brightness(.94); }
+
+/* ---------- Tabs down the side ---------- */
+.rail { position: absolute; right: calc(100% + 15px); top: 2px; display: flex; flex-direction: column; gap: 5px; }
+.rail-tab { position: relative; width: 74px; height: min(70px, calc((100dvh - 92px) / 8)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 12px 0 0 12px; background: #6a4426; color: #f6e6c4; font: 800 12px/1 var(--font); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), inset 0 -3px 0 rgba(0, 0, 0, .25); }
+.rail-tab i { font-style: normal; font-size: 24px; line-height: 1; }
+.rail-tab.on { background: #e7d6b0; color: var(--ink); }
+
+/* ---------- Item slots ---------- */
+.slots { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+.slot { position: relative; aspect-ratio: 1; border-radius: 6px; background: #cdb584; box-shadow: var(--dent); display: grid; place-items: center; }
+.slot i { font-style: normal; font-size: clamp(22px, 4.2vmin, 38px); line-height: 1; }
+.slot b { position: absolute; right: 5px; bottom: 3px; font: 900 17px/1 var(--font); color: #fff; text-shadow: 0 2px 0 rgba(40, 22, 6, .8), 0 0 4px rgba(40, 22, 6, .7); }
+.slot-note { margin: 10px 0 0; min-height: 1.4em; }
+
+/* ---------- Settings ---------- */
+.opt { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 2px; border-bottom: 2px solid rgba(92, 60, 24, .16); font-size: 18px; }
+#optsBody h3 { margin: 18px 0 8px; font-size: 20px; }
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px 20px; font-size: 16px; font-weight: 700; }
+.keys div { display: flex; align-items: center; gap: 12px; } .keys kbd { min-width: 44px; text-align: center; font: 900 15px/1 var(--font); padding: 9px 8px; border-radius: 7px; background: #c9a873; box-shadow: var(--bevel); }
+.three .buy.leave { width: auto; margin: 20px 0 4px; padding: 0 22px; height: 48px; background: #8a5a30; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 700px), (max-height: 480px) {
+  .three .sheet, .three .maker, .three .talk, .three .big-card, .three .build-box { border-width: 9px; border-radius: 12px; }
+  .three .sheet { padding: 8px 12px 10px; max-height: calc(100dvh - 16px); } .three .sheet-head h2 { font-size: 22px; } .three .sheet-head { gap: 8px; }
+  .three .sheet.hub { left: calc(50% + 28px); width: calc(100vw - 84px - env(safe-area-inset-left, 0px)); height: calc(100dvh - 16px); }
+  .rail { right: calc(100% + 9px); gap: 3px; } .rail-tab { width: 54px; height: calc((100dvh - 56px) / 8); max-height: 62px; } .rail-tab span { display: none; }
+  .three .tool { width: 58px; height: 52px; font-size: 11px; } .three .side { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .three .use { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); } .three .bird-bar { bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); max-width: calc(100vw - 350px); }
+  .three .quest { top: calc(env(safe-area-inset-top, 0px) + 66px); } .three .hint { top: calc(env(safe-area-inset-top, 0px) + 126px); }
+}
+/* phone held tall: tabs go across the top, and the hotbar sits above the thumbs */
+@media (orientation: portrait) {
+  .three .sheet.hub { left: 50%; width: min(900px, calc(100vw - 20px)); height: calc(100dvh - 110px); margin-top: auto; margin-bottom: 10px; top: 84px; }
+  .rail { right: auto; left: 0; top: auto; bottom: calc(100% + 15px); flex-direction: row; width: 100%; } .rail-tab { flex: 1; width: auto; height: 60px; border-radius: 10px 10px 0 0; }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .rail { bottom: calc(100% + 9px); } .rail-tab { height: 50px; } .rail-tab i { font-size: 22px; } .slots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .three .side { margin: 0; left: auto; right: calc(env(safe-area-inset-right, 0px) + 10px); bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); flex-direction: column; }
+  .three .bird-bar { left: 10px; right: 84px; max-width: none; } .three.dpad-on .use { left: calc(50% - 37px); }
+}
+.three .sheet-head { padding-right: 54px; } .three .sheet .close { position: absolute; top: 12px; right: 14px; }
+.three .flock-row-head > :last-child, .three .flock-status { color: #7a4a10 !important; } .three .buy.unlock { background: #8a5a30; }
+body:has(#birdBar:not([hidden])) .hint { display: none; }
+@media (max-width: 700px), (max-height: 480px) { .three .sheet .close { top: 6px; right: 8px; width: 40px; height: 40px; } .three .hint { top: calc(env(safe-area-inset-top, 0px) + 136px); } .three .seg { padding: 0 13px; height: 36px; } }

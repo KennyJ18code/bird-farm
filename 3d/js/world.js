@@ -251,4 +251,4 @@ export function waterAt(x, z) {
   if (cr.d < cr.w * 0.75 + 0.5) return cr.y;
   return heightAt(x, z) < SEA + 0.02 ? SEA : -99;
 }
-export { recipe };
+export { recipe, ridged };

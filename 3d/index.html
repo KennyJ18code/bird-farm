@@ -238,6 +238,12 @@
   <div id="fairBody" class="sheet-scroll"></div>
 </section>
 
+<!-- ============ HOLDING AN EGG (js/closeup.js) ============ -->
+<div id="egg3" hidden>
+  <p id="egg3Text" aria-live="polite"></p>
+  <div id="egg3Row"></div>
+</div>
+
 <!-- ============ CANDLING: shine a light through an egg to peek inside ============ -->
 <div id="candle" class="candle" hidden>
   <canvas id="candleCanvas" aria-hidden="true"></canvas>
@@ -292,6 +298,7 @@
 
 
 <!-- ============ 3D CONTROLS ============ -->
+<div id="dpad" class="dpad" aria-hidden="true"><b class="c">◤</b><b>▲</b><b class="c">◥</b><b>◀</b><b class="mid">◆</b><b>▶</b><b class="x"></b><b>▼</b><b class="x"></b></div>
 <div id="pad" class="pad" hidden aria-hidden="true"><div id="nub" class="nub"></div></div>
 <!-- ============ THE STORY: your next step, people talking, and big moments ============ -->
 <button id="quest" class="glass quest" type="button" hidden aria-label="Open your journal"></button>
@@ -309,8 +316,17 @@
 <!-- ============ JOURNAL, ANIMALS, SEEDS AND COOKING ============ -->
 <section id="journal" class="sheet" hidden aria-labelledby="journalTitle">
   <div class="grabber" aria-hidden="true"></div>
-  <div class="sheet-head"><h2 id="journalTitle">Your Journal</h2><button class="close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+  <div class="sheet-head"><h2 id="journalTitle">Backpack</h2><button class="close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
   <div id="journalBody" class="sheet-scroll"></div>
+</section>
+<section id="mail" class="sheet" hidden aria-labelledby="mailTitle">
+  <div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-head"><h2 id="mailTitle">Mailbox</h2><button class="close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+  <div id="mailBody" class="sheet-scroll"></div>
+</section>
+<section id="opts" class="sheet" hidden aria-labelledby="optsTitle">
+  <div class="sheet-head"><h2 id="optsTitle">Settings</h2><button class="close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+  <div id="optsBody" class="sheet-scroll"></div>
 </section>
 <section id="herd" class="sheet" hidden aria-labelledby="herdTitle">
   <div class="grabber" aria-hidden="true"></div>
@@ -343,6 +359,7 @@
   <button id="btnView" class="tool" type="button"><i>👁️</i><span>My eyes</span></button>
   <button id="btnTreat" class="tool" type="button"><i>🌾</i><span>Treats</span></button>
   <button id="btnBuild" class="tool" type="button"><i>🔨</i><span>Build</span></button>
+  <button id="btnMenu" class="tool" type="button" aria-label="Open your backpack"><i>🎒</i><span>Backpack</span></button>
   <button id="btnJump" class="tool" type="button"><i>⬆️</i><span>Jump</span></button>
 </div>
 

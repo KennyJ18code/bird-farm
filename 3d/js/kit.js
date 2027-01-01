@@ -19,6 +19,17 @@ export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ---------- Materials ----------
 let M = null;
+// Rafters and hanging lanterns fade out when they get between you and the camera.
+// uCut: how high your head is, and how far away the camera is (0 = never fade)
+export const cut3 = { uCut: { value: new THREE.Vector2(0, 0) } };
+function stepAside(m) {
+  m.customProgramCacheKey = () => "aside" + (m.map ? 1 : 0);
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, cut3); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCutW;").replace("#include <project_vertex>", "#include <project_vertex>\nvCutW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCut; varying vec3 vCutW;").replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      if (uCut.y > 0.0) { float q = distance(vCutW, cameraPosition) / uCut.y; if (fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > smoothstep(0.85, 1.25, q)) discard; }`);
+  }; return m;
+}
 export function materials() {
   if (M) return M;
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.85 }, o));
@@ -32,6 +43,7 @@ export function materials() {
     glass: new THREE.MeshStandardMaterial({ color: "#bcd6e0", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.34, emissive: "#ffb65c", emissiveIntensity: 0, depthWrite: false }),
     glow: new THREE.MeshStandardMaterial({ vertexColors: true, color: "#ffffff", emissive: "#ffc069", emissiveIntensity: 0.4 }),
     water: new THREE.MeshStandardMaterial({ color: "#5aa6bd", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.82 }),
+    beam: stepAside(std({ map: tex(wood), normalMap: normalTex(wood, 1.6) })), lamp: stepAside(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffc069", emissiveIntensity: 0.4 })), lampTop: stepAside(std({ roughness: 0.4, metalness: 0.7 })),
     wire: std({ map: wireTex(), transparent: false, alphaTest: 0.35, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 }),
   };
   return M;
@@ -42,7 +54,7 @@ function wireTex() {       // chicken wire: six-sided holes
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 5.2); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 export function nightGlow() {      // windows and lanterns light up after dark
-  const n = shared.uNight.value; M.glass.emissiveIntensity = n * 0.85; M.glass.opacity = 0.34 + n * 0.3; M.glow.emissiveIntensity = 0.35 + n * 2.4;
+  const n = shared.uNight.value; M.glass.emissiveIntensity = n * 0.85; M.glass.opacity = 0.34 + n * 0.3; M.glow.emissiveIntensity = M.lamp.emissiveIntensity = 0.35 + n * 2.4;
 }
 
 // ---------- The kit ----------
@@ -103,6 +115,11 @@ export function floorAt(x, z, feet, step = 0.42) {
   }
   return h;
 }
+// Roofs and ceilings are solid for the camera, so it can't float up through them
+const nearRoof = (x, z, fn) => { for (const p of solidPlaces) { if (Math.abs(x - p.x) > p.r || Math.abs(z - p.z) > p.r) continue; for (const f of p.floors) if (f.roof && inside(f, x, z)) { const y = typeof f.y === "function" ? f.y(x, z) : f.y; if (fn(y, f)) return true; } } return false; };
+export const roofAt = (x, y, z) => nearRoof(x, z, (ry, f) => y > ry - (f.under || 0.3) && y < ry + 0.14);
+// Are you in a building right now? (under a roof, and not out on a porch)
+export const underRoof = (x, y, z) => nearRoof(x, z, (ry, f) => !f.porch && y < ry && y > ry - 9 && x > f.x0 + 0.4 && x < f.x1 - 0.4 && z > f.z0 + 0.4 && z < f.z1 - 0.4);
 // Push a round person (or bird) out of walls and tree trunks
 export function bump(p, rad, feet, tall) {
   pushOut(p, rad);

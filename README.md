@@ -16,6 +16,12 @@ folder and uses the same bird rules as the flat game (`game.js`). When you
 change it, bump the `VERSION` in `3d/sw.js`. It has its own save, so nothing
 you do there changes the flat game.
 
+A day lasts 20 minutes, like in Minecraft, and so do the walking, sprinting and
+jumping. On a touch screen use the arrows (push forward twice to sprint, tap the
+middle to sneak). On a keyboard use W A S D, Space and Shift. Everything else is
+in the Backpack. To change the speeds, look at the top of `3d/js/player.js`; the
+length of a day is `DAY_PARTS` in `game.js`.
+
 ## Play without internet
 
 - **iPad or iPhone:** open the link in Safari, tap **Share**, then
