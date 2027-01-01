@@ -168,7 +168,7 @@ export function pose(rig, P, dt) {
   for (const [i, o] of [[10, 0], [13, Math.PI]]) {
     const q = ph + o, sw = Math.sin(q), lift = Math.max(0, Math.cos(q)), kick = i === 10 ? P.kick || 0 : 0, paddle = (P.swim || 0) * Math.sin(T * 5 + o) * 0.6; let th = -sw * 0.52 * walk - lift * 0.3 * walk + kick * 0.9 + paddle, sh = lift * 0.95 * walk + Math.max(0, kick) * 0.2, hide = 0;
     if (P.oneLeg && i === 13) { th -= P.oneLeg * 1.15; sh += P.oneLeg * 2; } if (P.air) { th += P.air * 0.9; sh += P.air * 0.5; }
-    th -= sit * 0.9; sh += sit * 1.9; hide = P.tip || 0;
+    th -= sit * 0.9; sh += sit * 1.9; hide = P.tip || 0; if (P.tuck) { th -= P.tuck * 0.45; sh += P.tuck * 0.6; }      // tuck: feet pulled up when you carry a bird
     b[i].rotation.x = th - body.rotation.x * (1 - hide); b[i + 1].rotation.x = sh; b[i + 2].rotation.x = -(th + sh) * (P.air ? 0.3 : 1) + (walk ? lift * 0.5 * walk : 0); b[i].rotation.z = -body.rotation.z;
   }
   if (rig.show) { rig.show.material.userData.uFan.value = P.fan || 0; rig.show.material.userData.uShake.value = P.shake || 0; }

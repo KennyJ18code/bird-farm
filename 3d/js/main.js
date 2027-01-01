@@ -29,6 +29,8 @@ import { startBuild, updateBuild, rebuildHome, paintNow, mode as building, build
 import { startRanch, updateRanch } from "./ranch.js";
 import { X } from "./bag.js";
 import { makeThunder } from "./storm.js";
+import { startToys } from "./toys.js";
+import { startGuests } from "./guests.js";
 import { startMenu } from "./menu.js";
 import { startFriends, updateFriends, openMail, askEgg } from "./friends.js";
 import { close3, startCloseup, updateCloseup, closeupLight } from "./closeup.js";
@@ -122,7 +124,6 @@ function tap(x, y) {
   const r = pickBird(x, y); let best = null, bd = 1e9; for (const o of list) { const s = onScreen(o.x, o.y, o.z); if (!s.front) continue; const d = cam.position.distanceTo(pv.set(o.x, o.y, o.z)); if (d > 45) continue; const rad = Math.max(30, (o.r * innerHeight) / (2 * Math.tan((cam.fov * Math.PI) / 360) * d)), m = Math.hypot(s.x - x, s.y - y); if (m < rad && d + (o.first ? -1 : 0) < bd) { bd = d + (o.first ? -1 : 0); best = o; } }
   if (best && (!r || bd < cam.position.distanceTo(birdAt(r)) - 0.3)) { if (dist3(best) < best.near) best.act(); else walkTo3(best.x, best.z, Math.max(0.5, best.near * 0.75), () => { if (dist3(best) < best.near + 0.6) best.act(); }); return; }
   if (r) { select(r.c); if (r.c.loc === "yard") { const d = Math.hypot(birdAt(r).x - me.x, birdAt(r).z - me.z); if (d < 5) pokeBird(r.c); r.c.watch = 3; if (d > 2.4) walkTo3(birdAt(r).x, birdAt(r).z, 1.3); } return; }
-  if (visitor && Math.hypot(onScreen(toX(game.farm, visitor.x), heightAt(toX(game.farm, visitor.x), toZ(game.farm, visitor.y)) + 0.3, toZ(game.farm, visitor.y)).x - x) < 50) { tapVisitor(visitor); return; }
   select(null);      // (tapping the ground does nothing: you walk with the arrow pad, like in Minecraft)
 }
 export function groundAt(x, y, far = 90) { const d = V3((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize(), p = cam.position.clone(); let s = 0.3; for (let t = 0; t < far; t += s) { s = Math.max(0.15, t * 0.02); p.addScaledVector(d, s); const h = floorAt(p.x, p.z, p.y + 0.3, 0.3); if (p.y < h) { p.y = h; return p; } } return null; }
@@ -221,7 +222,7 @@ let smokeT = 0; function smoke(dt) { smokeT -= dt; if (smokeT > 0) return; smoke
 Object.assign(world, { onScreen, select, hud, blink, rebuildHome, small, cam });
 // A picture of an animal for its card
 world.photo = (out, A) => { for (let i = 0; i < 3; i++) poseAnimal(A, { speed: 0, up: 0.2 }, 0.1); booth.add(A.group); A.group.position.set(0, 0, 0); A.group.rotation.set(0, 0, 0); A.group.updateMatrixWorld(true); box.setFromObject(A.group); box.getSize(bs); box.getCenter(bc); const asp = out.width / out.height, yaw = 0.95, wide = Math.sin(yaw) * bs.z + Math.cos(yaw) * bs.x, need = Math.max(bs.y * 1.12, (wide * 1.02) / asp), d = need / (2 * Math.tan((bcam.fov * Math.PI) / 360)) + bs.z * 0.3; bcam.aspect = asp; bcam.updateProjectionMatrix(); bcam.position.set(bc.x + Math.sin(yaw) * d, bc.y + d * 0.1, bc.z + Math.cos(yaw) * d); bcam.lookAt(bc); const pr = renderer.getPixelRatio(), W = Math.min(cv.width, out.width), H = Math.min(cv.height, out.height), sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setViewport(0, 0, W / pr, H / pr); renderer.setScissor(0, 0, W / pr, H / pr); renderer.setScissorTest(true); renderer.clear(); renderer.render(booth, bcam); out.getContext("2d").drawImage(cv, 0, cv.height - H, W, H, 0, 0, out.width, out.height); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.shadowMap.autoUpdate = sh; booth.remove(A.group); };
-startMenu(); startFriends(world); startCloseup(world); startHerd(scene3); startRanch(world); startBuild(world); startExplore(world); startStory(world);
+Object.assign(world, { groundAt, eggFor: (e) => makeEgg(e.breed, e.egg, e.golden) }); startMenu(); startFriends(world); startCloseup(world); startHerd(scene3); startRanch(world); startBuild(world); startExplore(world); startToys(world); startGuests(world); startStory(world);
 // The farm's chores count for the story too. (Hatched birds remember which year they're from.)
 const chore2 = window.choreTick; window.choreTick = function (id, n = 1) { chore2(id, n); if (id === "hatch") for (const f of FARM_ORDER) for (const c of farms[f].birds) if (c.growth < 0.3) { trustOf(c); if (!c.x3.year3) c.x3.year3 = story3().year; } if (id !== "fair") did(id, n); };
 const ribbon2 = window.awardRibbon; window.awardRibbon = function () { const n = (game.ribbons || []).length; ribbon2(); if ((game.ribbons || []).length > n) did("ribbon"); };

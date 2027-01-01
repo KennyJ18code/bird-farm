@@ -22,6 +22,10 @@ middle to sneak). On a keyboard use W A S D, Space and Shift. Everything else is
 in the Backpack. To change the speeds, look at the top of `3d/js/player.js`; the
 length of a day is `DAY_PARTS` in `game.js`.
 
+Everything from the Market's Yard and Coop pages is in the 3D game too (see
+`3d/js/toys.js`, where every toy is its own little recipe). The cat, dog, frog,
+bunny, crab, fox and hawk live in `3d/js/guests.js`.
+
 ## Play without internet
 
 - **iPad or iPhone:** open the link in Safari, tap **Share**, then

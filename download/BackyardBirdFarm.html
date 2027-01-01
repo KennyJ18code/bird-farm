@@ -7696,6 +7696,7 @@ const dislikesRain = (c) => !SP(c).swim && !SP(c).wade;
 */
 const VISITORS = { backyard: ["cat", "dog"], pond: ["frog"], meadow: ["bunny"], lagoon: ["crab"] };
 const VISITOR_SPEED = { cat: 40, dog: 70, frog: 44, bunny: 60, crab: 42 };
+const EDGE_OUT = IS3D ? 410 : 50;          // how far outside the yard visitors start walking
 let visitor = null, visitorT = rand(30, 60), hawk = null, hawkT = rand(160, 280);
 
 // Extra sounds for the visitors (added onto the Sound toolbox)
@@ -7751,7 +7752,7 @@ function visitorSpot(kind) {
 function spawnVisitor(kind) {
   const spot = visitorSpot(kind), fromLeft = spot.x > view.W / 2 ? Math.random() < 0.3 : Math.random() < 0.7;
   visitor = {
-    kind, x: fromLeft ? -50 : view.W + 50, y: spot.y, tx: spot.x, ty: spot.y, z: 0, vz: 0,
+    kind, x: fromLeft ? -EDGE_OUT : view.W + EDGE_OUT, y: spot.y, tx: spot.x, ty: spot.y, z: 0, vz: 0,
     state: "in", t: 0, dir: fromLeft ? 1 : -1, phase: 0, wag: 0, tapT: 0, id: nextId++,
   };
 }
@@ -7774,7 +7775,7 @@ function updateVisitor(v, dt) {
     const sc = scaleAt(v.y); emit("zzz", v.x + 12 * sc * v.dir, v.y, 26 * sc, { vz: 16 * sc, life: 2, size: 0.8 * sc });
   }
   if (v.state === "in") { if (walkTo(v.tx, v.ty)) { v.state = "rest"; v.t = 0; v.rest = rand(22, 38); } }
-  else if (v.state === "rest") { if (v.t > v.rest) { v.state = "out"; v.tx = v.x < view.W / 2 ? -60 : view.W + 60; } }
+  else if (v.state === "rest") { if (v.t > v.rest) { v.state = "out"; v.tx = v.x < view.W / 2 ? -EDGE_OUT - 10 : view.W + EDGE_OUT + 10; } }
   else if (walkTo(v.tx, v.ty)) visitor = null;
 }
 function tapVisitor(v) {
@@ -7785,7 +7786,7 @@ function tapVisitor(v) {
   switch (v.kind) {
     case "cat": Sound.meow(pan); Sound.purr(pan); break;
     case "dog": Sound.woof(pan); v.vz = 120; break;
-    case "frog": Sound.ribbit(pan); v.vz = 220; if (v.state === "rest" && v.t > 3) { v.state = "out"; v.tx = v.x < view.W / 2 ? -60 : view.W + 60; } break;
+    case "frog": Sound.ribbit(pan); v.vz = 220; if (v.state === "rest" && v.t > 3) { v.state = "out"; v.tx = v.x < view.W / 2 ? -EDGE_OUT - 10 : view.W + EDGE_OUT + 10; } break;
     case "bunny": Sound.thump(pan); v.vz = 200; break;
     case "crab": Sound.click(pan); break;
   }
@@ -10067,7 +10068,7 @@ function buyDecor(id) {
   const floorN = room.floorY / view.H;
   F.decor.push({ uid: nextId++, id, x: rand(0.34, 0.9), y: d.wall ? rand(0.3, floorN - 0.08) : rand(floorN + 0.1, 0.95), bounce: 0.5 });
   Sound.sparkle();
-  toast(scene === "coop" ? `${d.emoji} ${d.name} added. Drag it anywhere!` : `${d.emoji} ${d.name} is in your ${houseName()}. Go take a look!`, 2400);
+  toast(IS3D ? `${d.emoji} ${d.name} is in your ${houseName()}. Walk up to it to play with it or move it!` : scene === "coop" ? `${d.emoji} ${d.name} added. Drag it anywhere!` : `${d.emoji} ${d.name} is in your ${houseName()}. Go take a look!`, 2400);
   renderMarket();
   save();
 }
@@ -10100,7 +10101,7 @@ INTERRUPTIBLE.add("perched");   // perched birds hop down for treats, bedtime, o
 const PERCHERS = new Set(["chicken", "quail", "bobwhite", "calQuail", "guinea", "pheasant", "ruffed", "silverPh", "reeves", "turkey", "peafowl"]);
 const yardPos = (d) => ({ x: d.x * view.W, y: view.horizon + d.g * (view.H - view.horizon) });
 function renderYardShop() {
-  marketNote.textContent = `Toys and treats for the ${FARMS[game.farm].name}! Chickens hop up on perches, and you can drag everything around.`;
+  marketNote.textContent = `Toys and treats for the ${FARMS[game.farm].name}! Chickens hop up on perches, and you can ${IS3D ? "move everything around" : "drag everything around"}.`;
   const roomLeft = F.yard.length < MAX_YARD_DECOR;
   for (const d of YARD_DECOR) {
     if (d.farms && !d.farms.includes(game.farm)) continue;
@@ -10123,11 +10124,12 @@ function buyYardDecor(id) {
   if (!d || game.eggs < d.price || F.yard.length >= MAX_YARD_DECOR) return;
   spend(d.price);
   const item = { uid: nextId++, id, x: rand(0.18, 0.82), g: rand(0.3, 0.85), kick: 0.5 };
+  if (IS3D && window.BIRD3D.spotFor) Object.assign(item, window.BIRD3D.spotFor(item));      // in 3D: a nice clear spot
   F.yard.push(item);
   Sound.sparkle();
   hideSheet();
   if (scene === "yard") { const p = yardPos(item), sc = scaleAt(p.y); confetti(p.x, p.y, 40 * sc, 18, sc); }
-  toast(`${d.emoji || "🎉"} ${d.name} is in the yard. Drag it anywhere!`, 2600);
+  toast(`${d.emoji || "🎉"} ${d.name} is in the yard. ${IS3D ? "Walk up to it to play!" : "Drag it anywhere!"}`, 2600);
   save();
 }
 function drawYardDecor(g, item) {
@@ -10573,7 +10575,7 @@ function updateFox(dt) {
   if (Math.random() > dt / 25) return;
   game.foxDay = game.day;
   const f = rampFoot(), left = Math.random() < 0.5;
-  fox = { x: left ? -60 : view.W + 60, y: f.y + 10, dir: left ? 1 : -1, state: "in", t: 0, egg: null, tx: f.x + (left ? -30 : 30) * scaleAt(f.y), ty: f.y + 8, walk: 0 };
+  fox = { x: left ? -EDGE_OUT - 10 : view.W + EDGE_OUT + 10, y: f.y + 10, dir: left ? 1 : -1, state: "in", t: 0, egg: null, tx: f.x + (left ? -30 : 30) * scaleAt(f.y), ty: f.y + 8, walk: 0 };
   Sound.yip(left ? -0.8 : 0.8);
 }
 function stepFox(dt) {
@@ -10589,7 +10591,7 @@ function stepFox(dt) {
   if (f.state === "in") { if (go(f.tx, f.ty, 110 * sc)) { f.state = F.doorClosed ? "sniff" : "sneak"; f.t = 0; } }
   else if (f.state === "sniff") {
     if (f.t > 2.4) {
-      f.state = "out"; f.t = 0; f.ex = f.x < view.W / 2 ? -90 : view.W + 90;
+      f.state = "out"; f.t = 0; f.ex = f.x < view.W / 2 ? -EDGE_OUT - 40 : view.W + EDGE_OUT + 40;
       game.stats.foxFoiled = (game.stats.foxFoiled || 0) + 1;
       toast("🦊 A fox came sniffing around, but the coop door was closed. Everyone's safe!", 3800);
     }
@@ -10597,9 +10599,9 @@ function stepFox(dt) {
     f.hidden = f.t > 0.5 && f.t < 2.6;
     if (f.t >= 2.6) {
       f.egg = F.nestEggs.length ? F.nestEggs.splice(Math.floor(Math.random() * F.nestEggs.length), 1)[0] : null;
-      f.state = "out"; f.t = 0; f.ex = f.x < view.W / 2 ? -90 : view.W + 90;
+      f.state = "out"; f.t = 0; f.ex = f.x < view.W / 2 ? -EDGE_OUT - 40 : view.W + EDGE_OUT + 40;
       Sound.squawk(panX(f.x)); Sound.yip(panX(f.x));
-      toast(f.egg ? "🦊 A sneaky fox took an egg! At night, tap the coop when everyone's inside to close the door." : "🦊 A fox peeked into the coop! At night, tap the coop when everyone's inside to close the door.", 4400);
+      toast(f.egg ? `🦊 A sneaky fox took an egg! At night, ${IS3D ? "shut the coop door once everyone's inside" : "tap the coop when everyone's inside to close the door"}.` : `🦊 A fox peeked into the coop! At night, ${IS3D ? "shut the coop door once everyone's inside" : "tap the coop when everyone's inside to close the door"}.`, 4400);
       save();
     }
   } else if (f.state === "out") { if (go(f.ex, f.y + 20, 190 * sc)) fox = null; }
@@ -10851,8 +10853,8 @@ function serializeFarm(id) {
   const st = farms[id];
   return {
     unlocked: st.unlocked, tier: st.tier, feeder: st.feeder, water: st.water, doorClosed: st.doorClosed,
-    decor: st.decor.map((d) => ({ id: d.id, x: d.x, y: d.y })),
-    yard: st.yard.map((d) => ({ id: d.id, x: d.x, g: d.g })),
+    decor: st.decor.map((d) => ({ id: d.id, x: d.x, y: d.y, p: d.p, t: d.tier3 })),       // (p and r are only used in 3D)
+    yard: st.yard.map((d) => ({ id: d.id, x: d.x, g: d.g, r: d.r })),
     broody: st.broody || [],
     birds: st.birds.filter((c) => !c.leaving).map((c) => ({
       id: c.id,                // so mamas and babies still know each other next time
@@ -10931,9 +10933,9 @@ function applyFarm(id, s) {
     st.doorClosed = !!s.doorClosed;
   }
   st.decor = arr(s.decor).filter((x) => x && DECOR_BY_ID[x.id]).slice(0, SETTINGS.maxDecor)
-    .map((x) => ({ uid: nextId++, id: x.id, x: num(x.x, 0.5, 0.05, 0.95), y: num(x.y, 0.8, 0.14, 0.98), bounce: 0 }));
+    .map((x) => ({ uid: nextId++, id: x.id, x: num(x.x, 0.5, 0.05, 0.95), y: num(x.y, 0.8, 0.14, 0.98), bounce: 0, p: arr(x.p).length === 4 && x.p.every(Number.isFinite) ? x.p : undefined, tier3: num(x.t, 0, 0, 3) }));
   st.yard = arr(s.yard).filter((x) => x && YARD_BY_ID[x.id]).slice(0, MAX_YARD_DECOR)
-    .map((x) => ({ uid: nextId++, id: x.id, x: num(x.x, 0.5, 0.05, 0.95), g: num(x.g, 0.5, 0.12, 0.97), kick: 0 }));
+    .map((x) => ({ uid: nextId++, id: x.id, x: num(x.x, 0.5, 0.05, 0.95), g: num(x.g, 0.5, 0.04, 0.97), kick: 0, r: Math.floor(num(x.r, 0, 0, 3)) }));
   st.feeder = num(s.feeder, 1, 0, 1);
   st.water = num(s.water, 1, 0, 1);
   for (let b of arr(s.birds)) {

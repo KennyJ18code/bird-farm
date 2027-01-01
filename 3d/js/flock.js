@@ -52,7 +52,7 @@ function poseOf(c, r, moving, swim, dt) {
   P.flap = c.flapT > 0 || c.state === "fall" || r.air > 0.12 ? 1 : 0; P.kick = c.legKick; P.tip = c.tip; P.preen = c.preen; P.preenSide = c.id % 2 ? 1 : -1; P.fan = c.fan; P.shake = c.fan * smooth(0.55, 0.95, Math.sin(clock * 0.9 + c.id)); P.oneLeg = c.oneLeg * (1 - r.walk); P.swim = swim; P.air = clamp(r.air * 3); P.call = s === "crow" ? clamp(c.headUp) : 0;
   P.puff = s === "puff" ? 1 : s === "broody" ? 0.5 : 0; P.droop = s === "tidbit" ? 0.9 : 0; P.wag = s === "petted" || c.petGlow > 0.3 ? 1 : 0; P.tilt = c.look; P.pitch = 0; P.roll = c.dance ? Math.sin(clock * 8 + c.id) * 0.14 : 0; P.neck = 0; P.sink = 0;
   if (c.dance) P.up = 0.5 + 0.5 * Math.sin(clock * 8 + c.id);
-  if (c.state === "carried") { P.walk = 0; P.sit = 0.8; P.flap = r.heldT < 0.5 ? 1 : 0; P.sleep = clamp((r.heldT - 3) / 2) * 0.95; P.air = 0.3; }
+  if (c.state === "carried") { P.walk = 0; P.sit = 0.8; P.flap = r.heldT < 0.5 ? 1 : 0; P.sleep = clamp((r.heldT - 3) / 2) * 0.95; P.air = 0; P.tuck = 1; } else P.tuck = 0;
   if (r.trick) { const t = r.trick.t; if (r.trick.id === "bow") P.down = Math.sin(Math.min(1, t / 1.6) * Math.PI) * 0.8; if (r.trick.id === "dance") { P.roll = Math.sin(t * 9) * 0.22; P.up = 0.6; P.wag = 1; } if (r.trick.id === "wave") { P.flap = 1; P.up = 0.7; } if (r.trick.id === "sing") { P.call = 1; P.beak = 0.5 + 0.5 * Math.sin(t * 16); } }
   return P;
 }
