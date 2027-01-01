@@ -6749,6 +6749,7 @@ function setupOfflineHint() {
   const installed = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   if (!hint || installed || location.protocol !== "https:") return;
   const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (IS3D && !apple) return;            // (the one-file download is only for the flat game)
   const shareIcon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10H5.5v10h13V10H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   hint.innerHTML = apple
     ? `To play without internet, tap <b>Share</b> ${shareIcon} then <b>Add to Home Screen</b>`
