@@ -37,7 +37,7 @@ export function pickBeast(b) {
 // ---------- A picture of an animal ----------
 const shots = new Map();
 function photo(cv, kind, look, key) { cv.width = 300; cv.height = 240; const g = cv.getContext("2d"); let p = shots.get(key); if (!p) { const A = makeAnimal(kind, look, 0.4); p = document.createElement("canvas"); p.width = 300; p.height = 240; W.photo(p, A); A.dispose(); shots.set(key, p); } g.drawImage(p, 0, 0); }
-const lookFor = (kind, l, m) => { if (l.redHead) { l.point = "#8a3a1c"; l.face = 3; } void kind; void m; return l; };
+const lookFor = (kind, l, m) => { if (l.redHead) { l.point = "#8a3a1c"; l.face = 3; } if (l.faceDark) l.face = 4; void kind; void m; return l; };
 
 // ---------- An animal's card: its name, its genes, and babies ----------
 function openStock(c) {

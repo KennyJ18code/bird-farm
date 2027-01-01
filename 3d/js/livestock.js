@@ -140,7 +140,7 @@ function spotNear(h, far = 1) { for (let i = 0; i < 14; i++) { const a = Math.ra
 // Everybody has one home: the one they were given, or the first one with space
 const homeOf = (c) => { const H = homes(); let h = H.find((q) => q.id === c.spot); if (!h) { h = H.find((q) => q.room > herd().filter((o) => o.spot === q.id).reduce((n, o) => n + KINDS3[o.kind].room, 0)) || H[0]; if (h) c.spot = h.id; } return h || null; };
 function spawn(c, i) {
-  const look = coatOf(c); if (look.redHead) { look.point = "#8a3a1c"; look.face = 3; } const little = isLittle(c); if (little) { look.horns = ""; look.beard = 0; look.udder = 0; look.wool = look.wool ? 0.6 : 0; if (c.kind === "bison") Object.assign(look, { base: "#b8703a", mane: "#9a5a2c" }); if (look.dapple) { look.base = "#5a5654"; look.dapple = 0.4; } } if (look.wool && !ready3(c) && !little) look.wool = 0.35;
+  const look = coatOf(c); if (look.redHead) { look.point = "#8a3a1c"; look.face = 3; } if (look.faceDark) look.face = 4; const little = isLittle(c); if (little) { look.horns = ""; look.beard = 0; look.udder = 0; look.wool = look.wool ? 0.6 : 0; if (c.kind === "bison") Object.assign(look, { base: "#b8703a", mane: "#9a5a2c" }); if (look.dapple) { look.base = "#5a5654"; look.dapple = 0.4; } } if (look.wool && !ready3(c) && !little) look.wool = 0.35;
   const A = makeAnimal(c.kind, look, c.seed || 0.5), h = homeOf(c) || { px: SPOTS.redbarn.x, pz: SPOTS.redbarn.z + 20, r: 10 }, [x, z] = c.at || spotNear(h); delete c.at; A.base = A.size; root.add(A.group);
   return { c, A, x, z, y: heightAt(x, z), yaw: Math.random() * TAU, state: "graze", t: Math.random() * 6, goal: null, speed: 0, joy: 0, look: 0, big: Math.floor(grown(c) * 99), wooly: ready3(c), h };
 }

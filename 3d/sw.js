@@ -12,7 +12,7 @@
   If you change the game, bump the version number below.
   ================================================================
 */
-const VERSION = "birdfarm3d-v2-6";
+const VERSION = "birdfarm3d-v2-7";
 const FONTS = "birdfarm3d-fonts";
 const FILES = [
   "./",
@@ -49,7 +49,7 @@ const FILES = [
   "./js/people.js",
   "./js/bodies.js",
   "./tex/people.json",
-  "./tex/people.bin",
+  "./tex/people.bin", "./tex/beasts.bin", "./tex/beasts.json",
   "./js/places.js",
   "./js/plants.js",
   "./js/player.js",

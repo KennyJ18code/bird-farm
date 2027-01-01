@@ -9,6 +9,7 @@
 */
 import { loadPhotos } from "./textures.js";
 import { loadPeople } from "./bodies.js";
+import { loadBeasts } from "./animals.js";
 import { makeShine } from "./shine.js";
 import * as THREE from "../lib/three.module.js";
 import { buildLand, heightAt, normalAt, waterAt, clamp, lerp, damp, smooth, FARM_SPOTS, SPOTS, YARD_W, YARD_H, TAU } from "./world.js";
@@ -45,7 +46,7 @@ export const world = { scene: null, cam: null, renderer: null, houses: {}, locks
 // ---------- Build the world, one piece at a time, so the page can say how it's going ----------
 const say = async (t, n) => { $("loadText").textContent = t; $("loadFill").style.width = n + "%"; await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 250); }); };      // (the second timer keeps things loading if you peek at another app)
 await say("Shaping the hills…", 5); buildLand();
-const Q = QUALITY[q.get("q")] || QUALITY[touch ? "mid" : "high"]; await Promise.all([loadPhotos(Q === QUALITY.low), loadPeople()]);
+const Q = QUALITY[q.get("q")] || QUALITY[touch ? "mid" : "high"]; await Promise.all([loadPhotos(Q === QUALITY.low), loadPeople(), loadBeasts()]);
 const renderer = (world.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: "high-performance" }));
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.13; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true; renderer.setClearColor("#000000", 0);
 const scene3 = (world.scene = new THREE.Scene()), cam = (world.cam = new THREE.PerspectiveCamera(62, 1, 0.08, 4200)); scene3.fog = new THREE.FogExp2("#bcdcee", 0.0019);
