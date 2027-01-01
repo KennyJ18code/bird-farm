@@ -46,6 +46,7 @@ export function painter(L, { baby, male }) {
     switch (k.part) {
       case "eye": set(L.eye || (baby ? "#1a120c" : sp === "chicken" ? "#c8641e" : sp === "duck" || sp === "goose" ? "#4a2a18" : "#6a3a1c")); return true;
       case "lid": set(mix(L.face || L.head || L.body, "#b08a78", 0.35)); return true;
+      case "rim": set(dark(L.face || L.head || L.body, 0.22)); return true;
       case "leg": set(baby ? L.feet || L.legs || "#E8B070" : L.feet || L.legs || "#E8B84A"); return true;
       case "knee": set(L.knee || dark(L.legs, 0.1)); return true;
       case "claw": set(mix(L.feet || L.legs || "#8a7a60", "#3a3028", 0.55)); return true;
@@ -88,7 +89,7 @@ export function painter(L, { baby, male }) {
       if (k.part === "skin") {
         if (k.bare) { set(mix(L.comb, "#e88a70", 0.25)); return; }
         const nk = smooth(0.25, 0.75, k.w);
-        if (nk > 0.5) { neckish(); if (male) over(L.body, smooth(0.62, 0.85, k.a) * (1 - k.h) * (wild ? 1 : 0.3)); }
+        if (nk > 0.5) { neckish(); if (male) over(L.body, smooth(0.62, 0.85, k.a) * (1 - k.h) * (wild ? 0.35 : 0.3)); }
         else {
           set(L.body); bodyPat();
           if (male && !L.henny) { over(L.wing, smooth(0.34, 0.2, k.a) * smooth(0.14, 0.04, k.z) * (wild ? 1 : 0.5)); if (k.z < -0.06) over(L.hackle, smooth(0.36, 0.2, k.a) * (columbian ? 0 : 1)); }

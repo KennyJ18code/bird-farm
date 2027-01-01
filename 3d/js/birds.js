@@ -68,7 +68,9 @@ export function featherMaterial(show) {
       float mode = floor(vF.z + 0.5); vec3 base = vColor.rgb, sheen = vec3(0.0); float sheenA = vSh.a; gTilt = vec2(0.0); gRough = 0.72; gEdge = 0.0;
       if (mode < 0.5) { base = plumage(vF.xy, base, vC2); }
       else if (mode < 1.5) { base = featherColor(vF.xy, vF.w * 37.0, base, vC2, 1.0, true); }
-      else if (mode < 2.5) { float b = sin(vF.x * 21.0) * sin(vF.y * 23.0 + sin(vF.x * 9.0)); base *= 0.92 + 0.12 * b; gTilt = vec2(cos(vF.x * 21.0), cos(vF.y * 23.0)) * 0.1; gRough = 0.5; }
+      else if (mode < 2.5) { vec2 k = vF.xy * 13.0, kw = fwidth(k); k += 0.9 * vec2(sin(k.y * 0.61 + 1.3), sin(k.x * 0.53)); vec2 ki = floor(k), near = vec2(9.0); float kd = 9.0;      // little pebbles, all different
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 c = ki + vec2(float(i), float(j)); c += vec2(hash1(c.x * 1.7 + c.y * 9.3), hash1(c.x * 7.1 + c.y * 2.9 + 4.0)); vec2 e = k - c; float q = dot(e, e); if (q < kd) { kd = q; near = e; } }
+        float kf = 1.0 - smoothstep(0.35, 0.9, max(kw.x, kw.y)); base *= mix(0.95, 1.03 - 0.17 * smoothstep(0.1, 0.7, kd), kf); gTilt = near * 0.17 * kf; gRough = 0.5; }
       else if (mode < 3.5) { vec2 g = vec2(vF.x, vF.y * 2.6); float r = fract(g.y), e = smoothstep(0.0, 0.16, r) * smoothstep(0.0, 0.1, abs(fract(g.x + 0.5 * mod(floor(g.y), 2.0)) - 0.5)); base *= 0.62 + 0.45 * e; gTilt = vec2(0.0, (r - 0.5) * 0.7); gRough = 0.55; }
       else if (mode < 4.5) { base *= 0.94 + 0.08 * sin(vF.y * 30.0 + sin(vF.x * 4.0)); gRough = 0.34; }
       else if (mode < 5.5) { float r = length(vF.xy); base = mix(base * (0.7 + 0.6 * r), vec3(0.008), smoothstep(0.56, 0.5, r)); base = mix(base, vec3(0.01), smoothstep(0.84, 0.95, r)); gRough = 0.06; }
@@ -104,7 +106,7 @@ const geoCache = new Map();
 const u8 = (v) => Math.round(clamp(v) * 255);
 function toGeometry(b, fn, extra) {
   const n = b.n, col = new Uint8Array(n * 3), c2 = new Uint8Array(n * 3), p1 = new Uint8Array(n * 4), p2 = new Uint8Array(n * 4), sh = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { const o = fn(b.info[i]); for (let k = 0; k < 3; k++) { col[i * 3 + k] = u8(o.c1[k]); c2[i * 3 + k] = u8(o.c2[k]); } for (let k = 0; k < 4; k++) { p1[i * 4 + k] = u8(o.p1[k]); p2[i * 4 + k] = u8(o.p2[k]); sh[i * 4 + k] = u8(o.sh[k]); } }
+  for (let i = 0; i < n; i++) { const o = fn(b.info[i]), ao = b.info[i].ao === undefined ? 1 : Math.min(1, 0.42 + 0.66 * b.info[i].ao); for (let k = 0; k < 3; k++) { col[i * 3 + k] = u8(o.c1[k] * ao); c2[i * 3 + k] = u8(o.c2[k]); } for (let k = 0; k < 4; k++) { p1[i * 4 + k] = u8(o.p1[k]); p2[i * 4 + k] = u8(o.p2[k]); sh[i * 4 + k] = u8(o.sh[k]); } }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute("aF", new THREE.Float32BufferAttribute(b.F, 4));
   g.setAttribute("color", new THREE.BufferAttribute(col, 3, true)); g.setAttribute("aC2", new THREE.BufferAttribute(c2, 3, true)); g.setAttribute("aP1", new THREE.BufferAttribute(p1, 4, true)); g.setAttribute("aP2", new THREE.BufferAttribute(p2, 4, true)); g.setAttribute("aSh", new THREE.BufferAttribute(sh, 4, true));

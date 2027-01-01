@@ -223,6 +223,26 @@ function plume(b, bone, root, dir, face, len, width, o = {}) {
     if (i < rows) { const k = base + i * 2; b.idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
 }
+// ---------- Parts sculpted in Blender ----------
+// Faces, combs, beaks, wattles and feet. They were all made to fit one hen's head, in millimeters, and get stretched to fit
+// every other bird. (Birds far away, or if these can't load, use the simple shapes below.)
+const bits = {};
+export async function loadBits() {
+  try {
+    const [list, buf] = await Promise.all([fetch("tex/birdbits.json").then((r) => r.json()), fetch("tex/birdbits.bin").then((r) => r.arrayBuffer())]);
+    for (const k in list) { const S = (bits[k] = {}); for (const q in list[k]) { const [t, at, n] = list[k][q]; S[q] = new { h: Int16Array, b: Int8Array, B: Uint8Array, H: Uint16Array }[t](buf, at, n); } }
+  } catch (e) { console.warn("no sculpted bird parts, so using the simple ones", e); }
+}
+// Stick one on. at: where it goes, k: how much to stretch it (left-right, up-down, front-back), flip: -1 for the left side, bend: move a point a little more
+function stick(b, name, bone, at, k, mode, info, flip = 1, bend = null) {
+  const A = bits[name], base = b.n, N = A.p.length / 3, p = V3(), n = V3(), sx = k[0] * flip;
+  for (let i = 0; i < N; i++) {
+    p.set(A.p[i * 3] / 200, A.p[i * 3 + 1] / 200, A.p[i * 3 + 2] / 200); if (bend) bend(p); p.set(at[0] + p.x * sx * 0.001, at[1] + p.y * k[1] * 0.001, at[2] + p.z * k[2] * 0.001);
+    n.set(A.n[i * 3] / sx, A.n[i * 3 + 1] / k[1], A.n[i * 3 + 2] / k[2]).normalize(); const t = A.t[i] / 255;
+    b.v(p, n, [A.uv[i * 2] / 2000, mode === MODE.horn ? t : A.uv[i * 2 + 1] / 2000, mode, 0], bone, { ...info, t, ao: A.ao[i] / 255 });
+  }
+  for (let i = 0; i < A.ix.length; i += 3) { const q = A.ix[i], r = A.ix[i + 1], u = A.ix[i + 2]; flip > 0 ? b.idx.push(base + q, base + r, base + u) : b.idx.push(base + q, base + u, base + r); }
+}
 const wingSign = { L: 1, R: -1 };
 
 export function buildShape(L, opt) {
@@ -261,7 +281,7 @@ export function buildShape(L, opt) {
     for (let i = 0; i < cnt; i++) {
       const q = Math.floor(R(surf.length)), k = surf[q]; if (k.h > 0.55 || k.bare || (k.y < yc - 0.1 && R() < 0.5)) continue;
       const n = nrm(q), f = flowAt(k, n), len = row * (L.silkie ? 1.5 : baby ? 1.05 : 1.55) * lerp(1, 0.75, k.w), d = f.clone().addScaledVector(n, lift * R(0.6, 1.3)).add(V3(R(-0.2, 0.2), R(-0.15, 0.15), R(-0.15, 0.15)));
-      plume(b, bonesAt(k), pt(q).addScaledVector(n, -0.006), d, n, len, len * (L.silkie ? 0.1 : baby ? 0.085 : 0.36) * lerp(1, 0.62, k.w), { rows: L.frizzle ? 4 : 2, curl: L.frizzle ? 1.9 : -lift * 0.3, shape: L.silkie || baby ? "point" : "round", mode: L.silkie || baby ? MODE.down : MODE.plume, seed: R(), info: { ...k } });
+      plume(b, bonesAt(k), pt(q).addScaledVector(n, -0.006), d, n, len, len * (L.silkie ? 0.1 : baby ? 0.085 : 0.36) * lerp(1, 0.62, k.w), { rows: L.frizzle ? 4 : L.silkie || baby ? 2 : 4, curl: L.frizzle ? 1.9 : -lift * 0.3, shape: L.silkie || baby ? "point" : "round", mode: L.silkie || baby ? MODE.down : MODE.plume, seed: R(), info: { ...k } });
     }
   }
   // --- 3. wings ---
@@ -269,7 +289,7 @@ export function buildShape(L, opt) {
   const wl = W.z0 - W.z1, piv = {};
   for (const S of ["L", "R"]) {
     const g = wingSign[S], bone = S === "L" ? B.wingL : B.wingR, NI = lod ? 4 : 9, NJ = lod ? 3 : 6, base = b.n, P = [];
-    const spot = (i, j) => { const z = W.z0 - wl * i * 0.82, h = W.h * Math.sqrt(clamp(1 - Math.pow((i - 0.42) / 0.62, 2))) * (1 - 0.12 * i), p = wrot(V3(0, W.y - W.drop * i - j * h, z)), x = bodyX(p.y, p.z); p.x = Math.max(x, 0.05) + 0.004 + 0.02 * (1 - j * j) * Math.sqrt(clamp(1 - Math.pow(i * 2 - 1, 2) * 0.9)); return p; };
+    const spot = (i, j) => { const z = W.z0 - wl * i * 0.82, h = W.h * Math.sqrt(clamp(1 - Math.pow((i - 0.42) / 0.62, 2))) * (1 - 0.12 * i), p = wrot(V3(0, W.y - W.drop * i - j * h, z)); let x = bodyX(p.y, p.z); for (let q = 0; q < 14 && x < 0.062 && p.y > yc; q++) { p.y -= 0.006; x = bodyX(p.y, p.z); } p.x = Math.max(x, 0.05) + 0.004 + 0.02 * (1 - j * j) * Math.sqrt(clamp(1 - Math.pow(i * 2 - 1, 2) * 0.9)); return p; };
     for (let i = 0; i <= NI; i++) for (let j = 0; j <= NJ; j++) { const p = spot(i / NI, (j / NJ) * 2 - 1); P.push(p); }
     for (let i = 0; i <= NI; i++) for (let j = 0; j <= NJ; j++) {
       const A = (a, c) => P[clamp(a, 0, NI) * (NJ + 1) + clamp(c, 0, NJ)], n = V3().crossVectors(A(i, j + 1).clone().sub(A(i, j - 1)), A(i + 1, j).clone().sub(A(i - 1, j))).normalize(); if (n.x < 0) n.negate();
@@ -330,24 +350,31 @@ export function buildShape(L, opt) {
   // --- 5. the head ---
   const [hy, hz, hw, hh, hl] = s.head, H = B.head, eggAt = (part, c, r, mode = MODE.skin, seg = lod ? 5 : 9, rx = 0, bone = H) => egg(b, bone, c, r, mode, { part }, seg, rx);
   const eyeR = baby ? 0.0155 : sp === "goose" || sp === "flamingo" ? 0.0085 : sp === "turkey" || sp === "peafowl" ? 0.0095 : 0.0115, ey = hy + hh * 0.22, ez = hz + hl * (baby ? 0.42 : 0.3);
-  for (const g of [-1, 1]) { const x = g * hw * (baby ? 0.86 : 0.9); egg(b, H, [x, ey, ez], [eyeR * 0.75, eyeR, eyeR], MODE.eye, { part: "eye" }, lod ? 6 : 11); if (fine) egg(b, B.lid, [x * 1.01, ey, ez], [eyeR * 0.95, eyeR * 1.12, eyeR * 1.12], MODE.skin, { part: "lid" }, 9); }
+  const art = !lod && !!bits.face, wide = L.silkie && !baby ? 1.07 : 1 + (L.fluffy || 0) * 0.06, hk = [hw / 0.05 * wide, hh / 0.056, hl / 0.066 * (L.silkie ? 1.04 : 1)];
+  for (const g of [-1, 1]) { const x = g * hw * (baby ? 0.86 : art ? (sp === "quail" ? 0.95 : chicken ? 0.86 * wide : 0.88) : 0.9); egg(b, H, [x, ey, ez], [eyeR * (art && !baby ? 0.9 : 0.75), eyeR, eyeR], MODE.eye, { part: "eye" }, lod ? 6 : 13); if (art && !baby && !chicken) { const q = eyeR / 0.0115; stick(b, "eyering", H, [x - g * 0.043 * q, ey - 0.0123 * q, ez - 0.0198 * q], [q, q, q], MODE.skin, { part: "rim" }, 1, (p) => { if (p.x * g < 0) p.x = g * 30; }); } if (fine) egg(b, B.lid, [x * 1.01, ey, ez], [eyeR * 0.95, eyeR * 1.12, eyeR * 1.12], MODE.skin, { part: "lid" }, 9); }
   if (s.beak) {
-    const [y, z, w, h, l] = s.beak, hook = baby ? 0.25 : 0.5, side = lod ? 5 : 8;
-    loft(b, H, [[0, y + 0.004, z - 0.02, w * 1.15, h * 0.8], [0, y + 0.005, z + l * 0.25, w * 0.85, h * 0.66], [0, y + 0.001 - hook * 0.006, z + l * 0.65, w * 0.5, h * 0.44], [0, y - hook * 0.022, z + l, 0.0012, 0.0015]], MODE.horn, { part: "beak" }, side);
-    loft(b, B.jaw, [[0, y - h * 0.5, z - 0.02, w * 0.95, h * 0.5], [0, y - h * 0.58, z + l * 0.3, w * 0.66, h * 0.34], [0, y - h * 0.72, z + l * 0.78, 0.0012, 0.0012]], MODE.horn, { part: "beak" }, side);
+    const [y, z, w, h, l] = s.beak, hook = baby ? 0.25 : 0.5, side = lod ? 5 : 8, kb = [w / 0.02, h / 0.021, l / 0.062];
+    if (art) { stick(b, "beak", H, [0, y, z], kb, MODE.horn, { part: "beak" }); stick(b, "jaw", B.jaw, [0, y, z], kb, MODE.horn, { part: "beak" }); }
+    else loft(b, H, [[0, y + 0.004, z - 0.02, w * 1.15, h * 0.8], [0, y + 0.005, z + l * 0.25, w * 0.85, h * 0.66], [0, y + 0.001 - hook * 0.006, z + l * 0.65, w * 0.5, h * 0.44], [0, y - hook * 0.022, z + l, 0.0012, 0.0015]], MODE.horn, { part: "beak" }, side);
+    if (!art) loft(b, B.jaw, [[0, y - h * 0.5, z - 0.02, w * 0.95, h * 0.5], [0, y - h * 0.58, z + l * 0.3, w * 0.66, h * 0.34], [0, y - h * 0.72, z + l * 0.78, 0.0012, 0.0012]], MODE.horn, { part: "beak" }, side);
   } else if (s.bill) {
-    const [y, z, w, h, l] = s.bill, g = sp === "goose", side = lod ? 6 : 10;
-    loft(b, H, [[0, y + 0.01, z - 0.025, w * 0.9, h * 1.5], [0, y + 0.004, z + l * 0.12, w * 0.88, h * 1.05], [0, y - 0.004, z + l * 0.5, w * (g ? 0.8 : 0.98), h * 0.6], [0, y - 0.006, z + l * 0.82, w * (g ? 0.68 : 1.1), h * (g ? 0.5 : 0.42)], [0, y - 0.009, z + l * 0.97, w * (g ? 0.5 : 0.82), h * 0.34], [0, y - 0.011, z + l, 0.002, 0.001]], MODE.horn, { part: "bill" }, side);
-    loft(b, B.jaw, [[0, y - h * 0.55, z - 0.02, w * 0.75, h * 0.55], [0, y - h * 0.8, z + l * 0.5, w * 0.8, h * 0.3], [0, y - h * 0.8, z + l * 0.93, w * 0.3, 0.002]], MODE.horn, { part: "bill" }, side);
+    const [y, z, w, h, l] = s.bill, g = sp === "goose", side = lod ? 6 : 10, kb = g ? [w / 0.026, h / 0.024, l / 0.08] : [w / 0.03, h / 0.016, l / 0.085];
+    if (art) { stick(b, g ? "goosebill" : "duckbill", H, [0, y, z], kb, MODE.horn, { part: "bill" }); stick(b, g ? "goosejaw" : "duckjaw", B.jaw, [0, y, z], kb, MODE.horn, { part: "bill" }); }
+    else loft(b, H, [[0, y + 0.01, z - 0.025, w * 0.9, h * 1.5], [0, y + 0.004, z + l * 0.12, w * 0.88, h * 1.05], [0, y - 0.004, z + l * 0.5, w * (g ? 0.8 : 0.98), h * 0.6], [0, y - 0.006, z + l * 0.82, w * (g ? 0.68 : 1.1), h * (g ? 0.5 : 0.42)], [0, y - 0.009, z + l * 0.97, w * (g ? 0.5 : 0.82), h * 0.34], [0, y - 0.011, z + l, 0.002, 0.001]], MODE.horn, { part: "bill" }, side);
+    if (!art) loft(b, B.jaw, [[0, y - h * 0.55, z - 0.02, w * 0.75, h * 0.55], [0, y - h * 0.8, z + l * 0.5, w * 0.8, h * 0.3], [0, y - h * 0.8, z + l * 0.93, w * 0.3, 0.002]], MODE.horn, { part: "bill" }, side);
   } else if (s.bent) {          // flamingo bills bend down in the middle
     const y = hy - 0.006, z = hz + hl * 0.75;
-    loft(b, H, [[0, y, z - 0.015, 0.022, 0.024], [0, y - 0.004, z + 0.028, 0.0185, 0.021], [0, y - 0.022, z + 0.058, 0.0165, 0.02], [0, y - 0.055, z + 0.07, 0.012, 0.015], [0, y - 0.087, z + 0.068, 0.002, 0.003]], MODE.horn, { part: "bill" }, 9);
-    loft(b, B.jaw, [[0, y - 0.018, z - 0.01, 0.018, 0.014], [0, y - 0.03, z + 0.026, 0.016, 0.014], [0, y - 0.05, z + 0.044, 0.011, 0.01], [0, y - 0.07, z + 0.052, 0.002, 0.002]], MODE.horn, { part: "bill" }, 7);
+    if (art) { stick(b, "flambill", H, [0, hy, hz], [1, 1, 1], MODE.horn, { part: "bill" }); stick(b, "flamjaw", B.jaw, [0, hy, hz], [1, 1, 1], MODE.horn, { part: "bill" }); }
+    else loft(b, H, [[0, y, z - 0.015, 0.022, 0.024], [0, y - 0.004, z + 0.028, 0.0185, 0.021], [0, y - 0.022, z + 0.058, 0.0165, 0.02], [0, y - 0.055, z + 0.07, 0.012, 0.015], [0, y - 0.087, z + 0.068, 0.002, 0.003]], MODE.horn, { part: "bill" }, 9);
+    if (!art) loft(b, B.jaw, [[0, y - 0.018, z - 0.01, 0.018, 0.014], [0, y - 0.03, z + 0.026, 0.016, 0.014], [0, y - 0.05, z + 0.044, 0.011, 0.01], [0, y - 0.07, z + 0.052, 0.002, 0.002]], MODE.horn, { part: "bill" }, 7);
   }
   if (chicken) {
     const big = (male ? 1.75 : 1) * L.combSize * (L.combType === "single" ? 1 : 0.9), type = L.silkie && L.combType !== "single" ? "walnut" : L.combType, face = (x, y, z, r) => { for (const g of [-1, 1]) eggAt("face", [g * x, y, z], r); };
-    face(hw * 0.8, hy + hh * 0.08, hz + hl * 0.3, [0.013, hh * 0.52, hl * 0.5]);
-    if (type === "single") {
+    if (art) stick(b, "face", H, [0, hy, hz], hk, MODE.skin, { part: "face" }); else face(hw * 0.8, hy + hh * 0.08, hz + hl * 0.3, [0.013, hh * 0.52, hl * 0.5]);
+    if (art) {
+      const roo = type === "single" && male, r = big / (roo ? 1.75 : 1), rz = lerp(1, r, 0.6), flop = type === "single" && !male && big > 1.15 ? (big - 1.15) * 75 : 0;       // big combs on hens flop over to one side
+      stick(b, roo ? "comb_roo" : type === "single" ? "comb_hen" : "comb_" + type, H, [0, hy, hz], hk, MODE.skin, { part: "comb" }, 1, (p) => { if (p.y > 30) p.y = 30 + (p.y - 30) * r; p.z = 6 + (p.z - 6) * rz; if (type !== "single") p.x *= rz; if (flop) { const q = clamp((p.y - 52) / 60); p.x += flop * q * Math.sqrt(q); p.y -= flop * q * q * 0.35; } });
+    } else if (type === "single") {
       const N = lod ? 11 : 21, base = b.n, pk = 5;      // a wavy plate with points
       for (let i = 0; i <= N; i++) {
         const t = i / N, a = lerp(-0.5, 2.0, t), cy = hy + Math.cos(a) * hh * 0.93, cz = hz - Math.sin(a) * hl * 0.95, saw = 1 - Math.abs(((t * pk) % 1) * 2 - 1), env = Math.sin(Math.PI * Math.min(1, t * 0.93 + 0.12)), h = big * (0.012 + 0.018 * env + 0.03 * Math.pow(saw, 1.3) * env), up = V3(0, Math.cos(a * 0.5), -Math.sin(a * 0.5)), flop = !male && big > 1.15 ? (big - 1.15) * 0.07 * env : 0;
@@ -358,10 +385,17 @@ export function buildShape(L, opt) {
     else if (type === "rose") { loft(b, H, [[0, hy + hh * 0.7, hz + hl * 0.85, 0.003, 0.003], [0, hy + hh * 0.98, hz + hl * 0.55, 0.02 * big, 0.012 * big], [0, hy + hh * 1.12, hz, 0.023 * big, 0.015 * big], [0, hy + hh * 1.1, hz - hl * 0.6, 0.014 * big, 0.011 * big], [0, hy + hh * 1.22, hz - hl * 1.25, 0.0015, 0.0015]], MODE.skin, { part: "comb" }, 9); if (fine) for (let i = 0; i < 22; i++) eggAt("comb", [R(-0.018, 0.018) * big, hy + hh * 1.08 + R(0.008, 0.013) * big, hz + hl * R(-0.5, 0.6)], [0.0038, 0.005, 0.0038], MODE.skin, 5); }
     else if (type === "walnut") { eggAt("comb", [0, hy + hh * 0.82, hz + hl * 0.6], [0.021 * big, 0.015 * big, 0.02 * big]); if (fine) for (let i = 0; i < 9; i++) eggAt("comb", [R(-0.014, 0.014) * big, hy + hh * 0.9 + R(0.003, 0.01), hz + hl * R(0.35, 0.85)], [0.007, 0.006, 0.007], MODE.skin, 5); }
     else if (type === "v") for (const g of [-1, 1]) loft(b, H, [[g * 0.006, hy + hh * 0.7, hz + hl * 0.6, 0.008, 0.008], [g * 0.014, hy + hh * 1.15, hz + hl * 0.6, 0.007, 0.007], [g * 0.03, hy + hh * 1.15 + 0.04 * big, hz + hl * 0.4, 0.001, 0.001]], MODE.skin, { part: "comb" }, 7);
-    const wat = (L.muffs ? 0.35 : 1) * (male ? 1.7 : 1) * lerp(0.75, 1, L.combSize / 1.2) * (L.combType === "pea" ? 0.6 : 1);
-    for (const g of [-1, 1]) { eggAt("wattle", [g * 0.0165, hy - hh * 0.72 - 0.024 * wat, hz + hl * 0.66], [0.006, 0.03 * wat, 0.0165 * Math.sqrt(wat)]); eggAt("lobe", [g * hw * 0.9, hy - hh * 0.3, hz + hl * 0.02], [0.007, 0.014 * (male ? 1.3 : 1), 0.011]); }
+    const wat = (L.muffs ? (art ? 0.22 : 0.35) : 1) * (male ? 1.7 : 1) * lerp(0.75, 1, L.combSize / 1.2) * (L.combType === "pea" ? 0.6 : 1);
+    for (const g of [-1, 1]) if (art) { stick(b, "wattle", H, [g * 0.0155 * hk[0], hy - hh * 0.66, hz + hl * 0.68], [hk[0], wat * hk[1], Math.sqrt(wat) * hk[2]], MODE.skin, { part: "wattle" }, g); const q = male ? 1.3 : 1; stick(b, "lobe", H, [g * hw * 0.9, hy - hh * 0.32, hz + hl * 0.02], [q, q, q], MODE.skin, { part: "lobe" }, g); }
+    else { eggAt("wattle", [g * 0.0165, hy - hh * 0.72 - 0.024 * wat, hz + hl * 0.66], [0.006, 0.03 * wat, 0.0165 * Math.sqrt(wat)]); eggAt("lobe", [g * hw * 0.9, hy - hh * 0.3, hz + hl * 0.02], [0.007, 0.014 * (male ? 1.3 : 1), 0.011]); }
     if (L.crest) { const k = L.crest === 2 ? 1 : 0.62, n = fine ? 90 * k + 30 : 12, c = V3(0, hy + hh * (0.9 + k * 0.3), hz - hl * 0.25); eggAt("crest", [0, c.y, c.z], [0.05 * k + 0.008, 0.045 * k + 0.006, 0.055 * k + 0.008], fluff === MODE.down ? MODE.down : MODE.body); for (let i = 0; i < n; i++) { const y = R(-0.25, 1), a = R(TAU), q = Math.sqrt(1 - y * y), d = V3(Math.cos(a) * q, y, Math.sin(a) * q); plume(b, H, c.clone().addScaledVector(d, 0.028 * k), d.clone().add(V3(0, male ? 0.1 : 0.3, -0.3)), d.clone().add(V3(0.01, 0.4, 0.2)), (male ? 0.085 : 0.058) * k + 0.012, male ? 0.007 : 0.011, { rows: 3, curl: male ? 1.4 : 1, shape: male ? "point" : "round", mode: L.silkie ? MODE.down : MODE.plume, seed: R(), info: { part: "crest" } }); } }
-    if (L.muffs) { const n = fine ? 74 : 10; for (let i = 0; i < n; i++) { const a = R(-1, 1) * 1.9, d = V3(Math.sin(a), -0.35, Math.cos(a) * 0.75); plume(b, H, V3(Math.sin(a) * hw * 0.78, hy - hh * R(0.35, 0.95), hz + 0.006 + Math.cos(a) * hl * 0.45), d, V3(Math.sin(a), 0.5, Math.cos(a)), 0.045, 0.0105, { rows: 2, curl: 0.5, seed: R(), mode: L.silkie ? MODE.down : MODE.plume, info: { part: "muff" } }); } }
+    if (L.muffs) {           // a beard and puffy cheeks
+      // A ruff of little puffs that runs from one cheek, under the beak, to the other cheek. Each puff wears its own small soft feathers.
+      const m = L.silkie ? MODE.down : MODE.plume, puff = []; for (let i = -4; i <= 4; i++) { const q = i / 4, a = Math.abs(q); puff.push([Math.sin(q * 1.5) * hw * 0.86, hy - hh * lerp(0.86, 0.3, a * a), hz + hl * lerp(0.44, 0.02, a * a), lerp(0.017, 0.015, a), lerp(0.02, 0.022, a), lerp(0.018, 0.022, a), q]); }
+      for (const [x, y, z, rx, ry, rz] of puff) eggAt("muff", [x, y, z], [rx, ry, rz], MODE.down, lod ? 5 : 8);
+      for (let i = 0; i < (fine ? 260 : 9); i++) { const [x, y, z, rx, ry, rz, q] = puff[i % 9], a = R(TAU), h = R(-0.95, 0.8), w = Math.sqrt(1 - h * h), d = V3(Math.cos(a) * w, h, Math.sin(a) * w), ox = Math.sin(q * 1.5), oz = Math.cos(q * 1.5); if (d.x * ox + d.z * oz < -0.1) { d.x *= -1; d.z *= -1; }
+        plume(b, H, V3(x + d.x * rx * 0.9, y + d.y * ry * 0.9, z + d.z * rz * 0.9), V3(d.x * 0.4 + ox * 0.15, -0.8, d.z * 0.4 - Math.abs(q) * 0.45), d, R(0.017, 0.027), 0.0058, { rows: 3, curl: -0.2, seed: R(), mode: m, info: { part: "muff" } }); }
+    }
     if (L.tufts && fine) for (const g of [-1, 1]) for (let i = 0; i < 12; i++) plume(b, H, V3(g * hw * 0.85, hy - hh * 0.25, hz - hl * 0.1), V3(g, R(-0.1, 0.35), R(-0.7, 0)), V3(0, 1, g * 0.3), R(0.06, 0.1), 0.007, { rows: 3, curl: R(-0.8, 0.8), shape: "point", seed: R(), info: { part: "tuft" } });
   }
   if (sp === "duck" && !baby) {
@@ -377,9 +411,9 @@ export function buildShape(L, opt) {
     if (L.crest) for (let i = 0; i < (fine ? 34 : 7); i++) { const x = R(-0.02, 0.02); plume(b, H, V3(x, hy + hh * 0.8, hz + hl * R(-0.5, 0.35)), V3(x * 7, 0.45, -1), V3(x * 20, 1, 0), male ? R(0.1, 0.17) : 0.05, 0.0075, { rows: 4, curl: 0.95, shape: "point", seed: R(), info: { part: "crest" } }); }
   }
   if (sp === "turkey" && !baby) {
-    const k = L.snoodK; loft(b, H, [[0, hy + hh * 0.5, hz + hl * 0.85, 0.008, 0.008], [0.008, hy + 0.012, hz + hl * 1.35, 0.008, 0.008], [0.016, hy - 0.05 * k, hz + hl * 1.5, 0.007, 0.007], [0.018, hy - 0.11 * k, hz + hl * 1.4, 0.003, 0.003]], MODE.skin, { part: "wattle" }, 7);
-    for (let i = 0; i < (fine ? 26 : 7); i++) { const t = R(), N = neckAt(0.35 + t * 0.6), a = R(-1.3, 1.3), q = 0.006 + 0.01 * (1 - t) * (male ? 1.3 : 0.7); eggAt(t < 0.45 ? "wattle" : "head", [Math.sin(a) * N[2], N[0], N[1] + Math.cos(a) * N[2]], [q, q * 1.2, q], MODE.skin, 5, 0, t > 0.6 ? B.n3 : B.n2); }
-    eggAt("wattle", [0, hy - hh * 1.4, hz + hl * 0.5], [0.009, male ? 0.045 : 0.025, 0.018]);
+    const k = L.snoodK; if (art) stick(b, "snood", H, [0, hy, hz], [1, 1, 1], MODE.skin, { part: "wattle" }, 1, (p) => { if (p.y < 15) p.y = 15 + (p.y - 15) * k * (male ? 1 : 0.5); }); else loft(b, H, [[0, hy + hh * 0.5, hz + hl * 0.85, 0.008, 0.008], [0.008, hy + 0.012, hz + hl * 1.35, 0.008, 0.008], [0.016, hy - 0.05 * k, hz + hl * 1.5, 0.007, 0.007], [0.018, hy - 0.11 * k, hz + hl * 1.4, 0.003, 0.003]], MODE.skin, { part: "wattle" }, 7);
+    for (let i = 0; i < (art ? 80 : fine ? 26 : 7); i++) { const t = art ? Math.pow(R(), 1.7) : R(), N = neckAt(0.35 + t * 0.6), a = R(-1.3, 1.3), q = (art ? R(0.003, 0.006) : 0.006) + 0.01 * (1 - t) * (male ? 1.3 : 0.7); const sink = art ? 0.86 : 1; eggAt(t < 0.45 ? "wattle" : "head", [Math.sin(a) * N[2] * sink, N[0], N[1] + Math.cos(a) * N[2] * sink], [q, q * 1.2, q], MODE.skin, 5, 0, t > 0.6 ? B.n3 : B.n2); }
+    if (art) stick(b, "wattle", H, [0, hy - hh * 0.75, hz + hl * 0.42], [0.9, male ? 1.4 : 0.8, 1.15], MODE.skin, { part: "wattle" }); else eggAt("wattle", [0, hy - hh * 1.4, hz + hl * 0.5], [0.009, male ? 0.045 : 0.025, 0.018]);
     if (L.beard) for (let i = 0; i < 10; i++) plume(b, 0, V3(R(-0.012, 0.012), 0.68, 0.3), V3(R(-0.1, 0.1), -0.9, 0.35), V3(1, 0, 0.2), R(0.15, 0.22), 0.004, { rows: 4, curl: -0.6, shape: "point", info: { part: "beard" } });
   }
   if (sp === "peafowl" && !baby && L.crest) { const n = 11; for (let i = 0; i < n; i++) { const t = (i / (n - 1)) * 2 - 1; plume(b, H, V3(0, hy + hh * 0.8, hz - hl * 0.15), V3(L.crestTall ? t * 0.05 : t * 0.1, 1, -0.1 - t * (L.crestTall ? 0.15 : 0.62)), V3(1, 0, 0), L.crestTall ? 0.125 : 0.085, 0.0115, { rows: 5, shape: "pea", info: { part: "peacrest" } }); } }
@@ -391,11 +425,12 @@ export function buildShape(L, opt) {
     joints[th] = [x, hY, hZ]; joints[sn] = [xf, kY, kZ]; joints[ft] = [xf, fY, fZ];
     const k0 = clamp(1 - 0.06 / (hY - kY)); loft(b, th, [[x, hY + 0.02, hZ, thick, thick * 1.3], [x, lerp(hY, kY, 0.35), lerp(hZ, kZ, 0.35), thick * 0.72, thick * 0.95], [xf, lerp(hY, kY, 0.35 + k0 * 0.5), lerp(hZ, kZ, 0.35 + k0 * 0.5), r * 1.5, r * 1.8], [xf, kY + 0.004, kZ, r * 1.25, r * 1.35]], fluff, { part: "thigh" }, sides);
     if (sp === "flamingo") eggAt("knee", [xf, kY, kZ], [r * 1.7, r * 2.1, r * 1.7], MODE.scale, 7, 0, sn);
-    loft(b, sn, [[xf, kY + 0.006, kZ, r * 1.3, r * 1.35], [xf, kY - 0.014, kZ + 0.002, r * 1.05, r * 1.1], [xf, lerp(kY, fY, 0.55), lerp(kZ, fZ, 0.55), r * 0.9, r * 0.95], [xf, fY + 0.006, fZ, r * 1.15, r * 1.2]], MODE.scale, { part: "leg" }, sides);
+    const fk = lg.toe / 0.1, shank = art ? [[0, 1.1, 1.15, 0.5], [0.04, 1.42, 1.6, 0.1], [0.12, 1.3, 1.5, 0], [0.24, 1.0, 1.22, 0.05], [0.5, 0.86, 1.08, 0.08], [0.76, 0.9, 1.08, 0.05], [0.93, 1.06, 1.16, 0], [1, 1.1, 1.15, 0]].map(([t, a, c, z]) => [xf, lerp(kY + 0.008, fY + 0.002, t), lerp(kZ, fZ, t) - r * z * 0.3, r * a, r * c]) : [[xf, kY + 0.006, kZ, r * 1.3, r * 1.35], [xf, kY - 0.014, kZ + 0.002, r * 1.05, r * 1.1], [xf, lerp(kY, fY, 0.55), lerp(kZ, fZ, 0.55), r * 0.9, r * 0.95], [xf, fY + 0.006, fZ, r * 1.15, r * 1.2]]; loft(b, sn, shank, MODE.scale, { part: "leg" }, art ? 11 : sides);
+    if (art) { const kf = [fk, fk, fk], at = [xf, 0, fZ]; stick(b, lg.web ? "webfoot" : "foot", ft, at, kf, MODE.scale, { part: "leg" }, g); stick(b, "claws", ft, at, kf, MODE.horn, { part: "claw" }, g); if (L.toes5 && !baby) { stick(b, "toe5", ft, at, kf, MODE.scale, { part: "leg" }, g); stick(b, "claw5", ft, at, kf, MODE.horn, { part: "claw" }, g); } }
     const toes = [[0, 1], [0.52, 0.86], [-0.52, 0.86], [Math.PI - 0.2, 0.42]]; if (L.toes5 && !baby) toes.push([Math.PI - 0.95, 0.4]);
     const tips = [];
-    for (const [a, k] of toes) { const A = a * (g > 0 ? 1 : -1), l = lg.toe * k, dx = Math.sin(A), dz = Math.cos(A), P = (t, y, w) => [xf + dx * l * t, y, fZ + dz * l * t, w, w * 0.9]; tips.push([dx * l, dz * l]); loft(b, ft, [P(0, fY * 0.75, r * 0.95), P(0.3, fY * 0.85, r * 0.72), P(0.62, r * 0.62, r * 0.62), P(0.84, r * 0.6, r * 0.5)], MODE.scale, { part: "leg" }, lod ? 4 : 6); loft(b, ft, [P(0.82, r * 0.62, r * 0.4), P(0.95, r * 0.55, r * 0.26), P(1.06, 0.002, 0.0008)], MODE.horn, { part: "claw" }, 4); }
-    if (lg.web) { const base = b.n, up = V3(0, 1, 0); b.v(V3(xf, fY * 0.7, fZ), up, [0, 0, MODE.skin, 0], ft, { part: "leg", t: 0.5 }); for (const i of [2, 0, 1]) { const [dx, dz] = tips[i]; b.v(V3(xf + dx * 0.9, 0.005, fZ + dz * 0.9), up, [2, 2, MODE.skin, 0], ft, { part: "leg", t: 0.5 }); } b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
+    if (!art) for (const [a, k] of toes) { const A = a * (g > 0 ? 1 : -1), l = lg.toe * k, dx = Math.sin(A), dz = Math.cos(A), P = (t, y, w) => [xf + dx * l * t, y, fZ + dz * l * t, w, w * 0.9]; tips.push([dx * l, dz * l]); loft(b, ft, [P(0, fY * 0.75, r * 0.95), P(0.3, fY * 0.85, r * 0.72), P(0.62, r * 0.62, r * 0.62), P(0.84, r * 0.6, r * 0.5)], MODE.scale, { part: "leg" }, lod ? 4 : 6); loft(b, ft, [P(0.82, r * 0.62, r * 0.4), P(0.95, r * 0.55, r * 0.26), P(1.06, 0.002, 0.0008)], MODE.horn, { part: "claw" }, 4); }
+    if (lg.web && !art) { const base = b.n, up = V3(0, 1, 0); b.v(V3(xf, fY * 0.7, fZ), up, [0, 0, MODE.skin, 0], ft, { part: "leg", t: 0.5 }); for (const i of [2, 0, 1]) { const [dx, dz] = tips[i]; b.v(V3(xf + dx * 0.9, 0.005, fZ + dz * 0.9), up, [2, 2, MODE.skin, 0], ft, { part: "leg", t: 0.5 }); } b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
     if (chicken && male && !lod) loft(b, sn, [[xf - g * r * 0.4, lerp(kY, fY, 0.66), lerp(kZ, fZ, 0.66), r * 0.6, r * 0.6], [xf - g * r * 1.6, lerp(kY, fY, 0.6), lerp(kZ, fZ, 0.66) - 0.032, 0.001, 0.001]], MODE.horn, { part: "claw" }, 5);
     if (L.featherFeet && chicken && fine) for (let i = 0; i < 26; i++) { const t = R(), y = lerp(kY, 0.02, t), a = R(-0.5, 1.25); plume(b, t > 0.75 ? ft : sn, V3(xf + g * r * 0.6, y, lerp(kZ, fZ, t)), V3(g * Math.cos(a), R(-0.75, -0.15) * (1 - t * 0.8), Math.sin(a) * 0.8), V3(0, 1, 0.1), lerp(0.05, 0.11, t) * R(0.8, 1.2), 0.016, { rows: 3, curl: 0.5, seed: R(), mode: L.silkie ? MODE.down : MODE.plume, info: { part: "footfeather" } }); }
   }
