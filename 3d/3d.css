@@ -91,13 +91,13 @@ body.talking .dpad, body.egg-close .dpad, .three.making .dpad { display: none !i
 .mk-head { display: flex; gap: 10px; }
 .mk-head input { flex: 1; min-width: 0; font: 900 22px/1 var(--font); color: var(--ink); border: 0; background: var(--fill); border-radius: 18px; padding: 14px 18px; outline-offset: 2px; }
 .mk-dice { width: 54px; border: 0; border-radius: 18px; background: var(--straw); font-size: 28px; cursor: pointer; }
-.mk-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mk-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .mk-tab { border: 0; border-radius: 16px; background: none; font: 800 13px/1 var(--font); color: var(--ink-soft); padding: 10px 2px; display: flex; flex-direction: column; gap: 6px; align-items: center; cursor: pointer; }
 .mk-tab i { font-style: normal; font-size: 26px; line-height: 1; }
 .mk-tab.on { background: var(--fill); color: var(--ink); }
 .mk-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
 .mk-title { font-weight: 900; font-size: 17px; margin-top: 6px; }
-.mk-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.mk-row { display: flex; flex-wrap: wrap; gap: 10px; } .mk-row.big .chip { flex: 1; min-height: 64px; font-size: 22px; font-weight: 900; }
 .sw { width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .9); box-shadow: 0 1px 5px rgba(0, 0, 0, .25); cursor: pointer; }
 .sw.on { box-shadow: 0 0 0 4px var(--barn); }
 .chip { border: 0; border-radius: 999px; background: var(--fill); font: 800 16px/1 var(--font); color: var(--ink); padding: 13px 18px; cursor: pointer; }

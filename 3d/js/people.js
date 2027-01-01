@@ -9,10 +9,12 @@
 import * as THREE from "../lib/three.module.js";
 import { TAU, clamp, lerp, damp, smooth } from "./world.js";
 import { V3 } from "./kit.js";
+import { sculpted, makeBody, paintFace, isShared, EYE_UP } from "./bodies.js";
 import { merge } from "./plants.js";
 import { tex, normalTex, plainNoiseCanvas, strawCanvas } from "./textures.js";
 
 export const CHOICES = {
+  kid: ["boy", "girl"],
   skin: ["#fbe0cf", "#f3c9a8", "#e3ab7f", "#c68a5c", "#9a633e", "#74472b", "#4e2f1f"],
   hair: ["short", "curly", "bob", "long", "ponytail", "pigtails", "braid", "bun", "puffs", "spiky", "buzz"],
   hairColor: ["#1d1512", "#3b2417", "#6a4226", "#9a6a3a", "#d3a75c", "#efd698", "#b3502a", "#8c8c92", "#d86aa8", "#5a7ad8", "#4aa88a"],
@@ -26,9 +28,12 @@ export const CHOICES = {
   glasses: ["none", "round", "square"],
   height: [0.86, 0.94, 1, 1.08, 1.18],
 };
-export const START_LOOK = { skin: 1, hair: 4, hairColor: 2, eyes: 0, outfit: 0, top: 1, pattern: 2, bottom: 0, boots: 0, hat: 1, glasses: 0, height: 2 };
+export const START_LOOK = { kid: 1, skin: 1, hair: 4, hairColor: 2, eyes: 0, outfit: 0, top: 1, pattern: 2, bottom: 0, boots: 0, hat: 1, glasses: 0, height: 2 };
 export const pickOf = (L, k) => { const list = CHOICES[k], i = L && Number.isInteger(L[k]) ? L[k] : START_LOOK[k]; return list[clamp(i, 0, list.length - 1)]; };
-export function randomLook() { const L = {}; for (const k in CHOICES) L[k] = Math.floor(Math.random() * CHOICES[k].length); if (Math.random() < 0.5) L.hat = 0; if (Math.random() < 0.7) L.glasses = 0; return L; }
+// What a boy or a girl starts out with. You can still change every bit of it afterward!
+const anyOf = (k, names) => CHOICES[k].indexOf(names[Math.floor(Math.random() * names.length)]);
+export const startAs = (kid) => (CHOICES.kid[kid] === "girl" ? { kid, hair: anyOf("hair", ["pigtails", "long", "puffs", "bob"]), outfit: anyOf("outfit", ["dress", "skirt"]), hat: anyOf("hat", ["straw", "none"]) } : { kid, hair: anyOf("hair", ["short", "spiky", "curly", "buzz"]), outfit: anyOf("outfit", ["overalls", "jeans", "shorts"]), hat: anyOf("hat", ["cap", "cowboy", "none"]) });
+export function randomLook(kid = Math.floor(Math.random() * 2)) { const L = {}; for (const k in CHOICES) L[k] = Math.floor(Math.random() * CHOICES[k].length); Object.assign(L, startAs(kid)); if (L.hairColor > 7) L.hairColor = 2; if (Math.random() < 0.5) L.hat = 0; if (Math.random() < 0.7) L.glasses = 0; return L; }
 
 // ---------- Cloth patterns ----------
 function shirtMap(color, pattern) {
@@ -73,12 +78,12 @@ function faceMap(skin, L) {       // rosy cheeks, freckles, lips and eyebrows, p
   return tex(c, { repeat: false });
 }
 // An eyeball: white, with little red threads at the edges, and an iris made of hundreds of thin lines
-function eyeMap(color) {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d"), C = new THREE.Color(color), shade = (k) => C.clone().multiplyScalar(k).getStyle(), X = 256, Y = 128, r = 41;
+function eyeMap(color, r = 41) {        // r: how big the colored part is
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d"), C = new THREE.Color(color), shade = (k) => C.clone().multiplyScalar(k).getStyle(), X = 256, Y = 128, p = r * 0.37;
   const w = g.createRadialGradient(X, Y, r, X, Y, 118); w.addColorStop(0, "#f3efe9"); w.addColorStop(0.6, "#e6dcd4"); w.addColorStop(1, "#d3a99c"); g.fillStyle = w; g.fillRect(0, 0, 512, 256);
   const q = g.createRadialGradient(X, Y, 8, X, Y, r + 3); q.addColorStop(0, shade(1.5)); q.addColorStop(0.55, shade(1)); q.addColorStop(0.86, shade(0.55)); q.addColorStop(1, "rgba(20,14,12,0)"); g.fillStyle = q; g.beginPath(); g.arc(X, Y, r + 3, 0, TAU); g.fill();
   for (let i = 0; i < 130; i++) { const a = Math.random() * TAU, r1 = 15 + Math.random() * 8, r2 = r - 3 - Math.random() * 9; g.strokeStyle = Math.random() < 0.55 ? "rgba(255,245,220,.24)" : "rgba(10,8,8,.25)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(X + Math.cos(a) * r1, Y + Math.sin(a) * r1); g.lineTo(X + Math.cos(a) * r2, Y + Math.sin(a) * r2); g.stroke(); }
-  g.fillStyle = "#070506"; g.beginPath(); g.arc(X, Y, 15, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X + 12, Y - 13, 5.5, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.35)"; g.beginPath(); g.arc(X - 11, Y + 13, 4, 0, TAU); g.fill();
+  g.fillStyle = "#070506"; g.beginPath(); g.arc(X, Y, p, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X + 12, Y - 13, 5.5, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.35)"; g.beginPath(); g.arc(X - 11, Y + 13, 4, 0, TAU); g.fill();
   return tex(c, { repeat: false });
 }
 // Strands of hair: light and dark streaks that run from the roots to the ends
@@ -140,11 +145,19 @@ const COMMON = {}; const share = (k, f) => COMMON[k] || (COMMON[k] = f());
 const HIP = 0.62, CHEST = 0.2, NECK = 0.212, THIGH = 0.29, SHIN = 0.28, UP = 0.2, FORE = 0.185;
 export function buildPerson(L) {
   const group = new THREE.Group(), J = {}, own = [], mat = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.8 }, o)); own.push(m); return m; };
-  const skinC = pickOf(L, "skin"), skin = alive(mat({ color: skinC, roughness: 0.58 })), face = alive(mat({ map: faceMap(skinC, L), roughness: 0.55 })), cloth = share("clothN", () => normalTex(plainNoiseCanvas("#808080", 0.4, 3), 0.8));
-  const top = mat({ map: shirtMap(pickOf(L, "top"), pickOf(L, "pattern")), normalMap: cloth, roughness: 0.95 }), botC = pickOf(L, "bottom"), bottom = mat({ color: botC, normalMap: cloth, roughness: 0.95 }), boot = mat({ color: pickOf(L, "boots"), roughness: 0.32 }), hair = mat({ color: pickOf(L, "hairColor"), map: share("strands", strands), normalMap: share("strandsN", () => normalTex(strands().image, 1.6)), roughness: 0.5 }), outfit = pickOf(L, "outfit"), eyeM = mat({ map: eyeMap(pickOf(L, "eyes")), roughness: 0.08 }), lash = mat({ color: "#1c120c", roughness: 0.9 }), brass = share("brass", () => new THREE.MeshStandardMaterial({ color: "#d8b048", metalness: 0.8, roughness: 0.3 }));
+  const skinC = pickOf(L, "skin"), skin = alive(mat({ color: skinC, roughness: 0.58 })), hat = pickOf(L, "hat"), girl = pickOf(L, "kid") === "girl", face = sculpted() ? null : alive(mat({ map: faceMap(skinC, L), roughness: 0.55 })), cloth = share("clothN", () => normalTex(plainNoiseCanvas("#808080", 0.4, 3), 0.8));
+  const top = mat({ map: shirtMap(pickOf(L, "top"), pickOf(L, "pattern")), normalMap: cloth, roughness: 0.95 }), botC = pickOf(L, "bottom"), bottom = mat({ color: botC, normalMap: cloth, roughness: 0.95 }), boot = mat({ color: pickOf(L, "boots"), roughness: 0.32 }), hair = mat({ color: pickOf(L, "hairColor"), map: share("strands", strands), normalMap: share("strandsN", () => normalTex(strands().image, 1.6)), roughness: 0.5 }), outfit = pickOf(L, "outfit"), eyeM = mat({ map: eyeMap(pickOf(L, "eyes"), sculpted() ? 52 : 41), roughness: 0.08 }), lash = mat({ color: "#1c120c", roughness: 0.9 }), brass = share("brass", () => new THREE.MeshStandardMaterial({ color: "#d8b048", metalness: 0.8, roughness: 0.3 }));
+  const dress = () => {      // who wears what (the names are sculpted pieces, see bodies.js)
+    const c = (m) => { m.vertexColors = true; return m; }, legs = { overalls: [["overalls", bottom]], jeans: [["pants", bottom]], shorts: [["shorts", bottom]], dress: [["skirt", top]], skirt: [["skirt", bottom]] }[outfit]; for (const m of [skin, top, bottom, boot, hair, lash]) c(m);
+    hair.color.multiplyScalar(1.15); const bare = alive(mat({ color: skinC, roughness: 0.58 })), face = alive(c(mat({ map: paintFace(skinC, pickOf(L, "hairColor"), girl), roughness: 0.55 })));
+    return makeBody({ girl, out: girl ? -0.006 : 0.01 + Math.max(0, pickOf(L, "height") - 1) * 0.06, face, body: skin, show: outfit === "overalls" || outfit === "jeans" ? "1" : "15", wear: [["shirt", top], ...legs, ["boots", boot, outfit === "overalls" || outfit === "jeans" ? { legs: 0.1 } : {}]], legs: { dress: 0.41, skirt: 0.41, shorts: 0.37 }[outfit], under: outfit === "dress" || outfit === "skirt" ? ["shorts", outfit === "dress" ? top : bottom] : null, hair: pickOf(L, "hair"), hairMat: hair, lash, eye: eyeM, lid: bare, hat: hat !== "none" });
+  };
   const joint = (name, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); J[name] = g; return g; }, put = (j, geo, m) => { const q = new THREE.Mesh(geo, m); q.castShadow = true; q.receiveShadow = true; j.add(q); return q; };
-  const hips = joint("hips", group, 0, HIP, 0), chest = joint("chest", hips, 0, CHEST, 0), neck = joint("neck", chest, 0, NECK, 0), head = joint("head", neck, 0, 0.034, 0.006);
+  // The sculpted pieces, if they loaded. Otherwise we make a simpler person out of tubes and balls
+  const B = sculpted() ? dress() : null; if (B) { Object.assign(J, B.J); group.add(B.group); }
+  const hips = B ? J.hips : joint("hips", group, 0, HIP, 0), chest = B ? J.chest : joint("chest", hips, 0, CHEST, 0), neck = B ? J.neck : joint("neck", chest, 0, NECK, 0), head = B ? B.deco : joint("head", neck, 0, 0.034, 0.006);
   const pants = outfit === "overalls" || outfit === "jeans", bare = outfit === "shorts" || outfit === "dress" || outfit === "skirt";
+  if (!B) {
   // body
   put(hips, limb([[0, -0.035, 0, 0.105, 0.08], [0, 0.03, 0, 0.112, 0.085], [0, 0.11, 0, 0.1, 0.076]]), outfit === "dress" ? top : bottom);
   put(chest, limb([[0, -0.13, 0, 0.102, 0.078], [0, -0.03, 0, 0.11, 0.082], [0, 0.08, 0, 0.12, 0.083], [0, 0.135, 0, 0.121, 0.077], [0, 0.166, 0, 0.1, 0.067], [0, 0.188, 0, 0.062, 0.052]], 20), top);
@@ -166,8 +179,9 @@ export function buildPerson(L) {
     put(head, ball(0.022, g * 0.099, 0.108, -0.004, 0.45, 1.1, 0.8, 12, 10), skin); const e = joint("eye" + n, head, g * 0.0365, 0.131, 0.0815); put(e, new THREE.SphereGeometry(0.0205, 28, 20).rotateY(-Math.PI / 2), eyeM).castShadow = false; const lid = joint("lid" + n, e, 0, 0, 0); put(lid, new THREE.SphereGeometry(0.0218, 24, 12, 0, TAU, 0, Math.PI / 2), skin); put(lid, new THREE.TorusGeometry(0.0219, 0.0011, 5, 22, Math.PI).rotateX(Math.PI / 2), lash).castShadow = false; lid.rotation.x = -0.62; const low = put(e, new THREE.SphereGeometry(0.0214, 24, 10, 0, TAU, Math.PI / 2, Math.PI / 2), skin); low.rotation.x = 0.5;      // an upper and a lower eyelid
   }
   put(head, share("head", headShape).clone().translate(0, 0.12, 0), face);
-  const hat = pickOf(L, "hat"), HG = hairShape(pickOf(L, "hair"), hat !== "none"); HG.translate(0, 0.12, 0); J.hair = put(head, HG, hair);
-  const gl = pickOf(L, "glasses"); if (gl !== "none") { const fr = mat({ color: gl === "round" ? "#b8893a" : "#2a2a30", roughness: 0.3, metalness: gl === "round" ? 0.7 : 0 }); for (const g of [-1, 1]) { put(head, new THREE.TorusGeometry(0.027, 0.003, 7, gl === "round" ? 26 : 4).rotateZ(gl === "round" ? 0 : Math.PI / 4).scale(1.05, gl === "round" ? 1 : 0.9, 1).translate(g * 0.037, 0.128, 0.112), fr); put(head, limb2([[g * 0.064, 0.13, 0.11], [g * 0.1, 0.13, 0.05], [g * 0.103, 0.122, -0.01]], [0.0026, 0.0026, 0.0026], 5), fr); } put(head, limb2([[-0.011, 0.131, 0.113], [0, 0.135, 0.117], [0.011, 0.131, 0.113]], [0.003, 0.003, 0.003], 5), fr); }
+  const HG = hairShape(pickOf(L, "hair"), hat !== "none"); HG.translate(0, 0.12, 0); J.hair = put(head, HG, hair);
+  }
+  const gl = pickOf(L, "glasses"); if (gl !== "none") { const spec = new THREE.Group(); head.add(spec); if (B) spec.position.set(0, -0.0085, 0.002); const fr = mat({ color: gl === "round" ? "#b8893a" : "#2a2a30", roughness: 0.3, metalness: gl === "round" ? 0.7 : 0 }); for (const g of [-1, 1]) { put(spec, new THREE.TorusGeometry(0.027, 0.003, 7, gl === "round" ? 26 : 4).rotateZ(gl === "round" ? 0 : Math.PI / 4).scale(1.05, gl === "round" ? 1 : 0.9, 1).translate(g * 0.037, 0.128, 0.112), fr); put(spec, limb2([[g * 0.064, 0.13, 0.11], [g * 0.1, 0.13, 0.05], [g * 0.103, 0.122, -0.01]], [0.0026, 0.0026, 0.0026], 5), fr); } put(spec, limb2([[-0.011, 0.131, 0.113], [0, 0.135, 0.117], [0.011, 0.131, 0.113]], [0.003, 0.003, 0.003], 5), fr); }
   if (hat !== "none") {
     const lathe = (pts) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), 36), bend = (g, side, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), r = Math.hypot(x, p.getZ(i)); if (r > 0.12) p.setY(i, p.getY(i) + Math.pow((r - 0.12) / 0.09, 2) * k * (side ? (x / r) ** 2 : 1)); } g.computeVertexNormals(); return g; }, hg = joint("hat", head, 0, 0.19, -0.006); hg.rotation.x = -0.1;
     if (hat === "straw") { const sm = mat({ map: share("strawT", () => tex(strawCanvas(5))), color: "#f2e2b4", roughness: 1, side: THREE.DoubleSide }); put(hg, bend(lathe([[0, 0.085], [0.06, 0.083], [0.092, 0.06], [0.113, 0], [0.16, -0.004], [0.215, -0.012], [0.217, -0.016], [0.16, -0.01], [0.112, -0.006]]), false, -0.012), sm); put(hg, new THREE.CylinderGeometry(0.109, 0.1145, 0.022, 32, 1, true).translate(0, 0.014, 0), mat({ color: pickOf(L, "top"), roughness: 0.9 })); }
@@ -176,9 +190,9 @@ export function buildPerson(L) {
     if (hat === "beanie") { const cm = mat({ color: pickOf(L, "top"), normalMap: cloth, roughness: 1, side: THREE.DoubleSide }); put(hg, lathe([[0, 0.085], [0.05, 0.078], [0.09, 0.045], [0.111, -0.01], [0.117, -0.05]]), cm); put(hg, new THREE.TorusGeometry(0.113, 0.0125, 8, 32).rotateX(Math.PI / 2).translate(0, -0.042, 0), cm); put(hg, ball(0.032, 0, 0.098, 0), mat({ color: "#f6f2e8", roughness: 1 })); }
   }
   const k = pickOf(L, "height") * 0.985; group.scale.setScalar(k);
-  head.scale.setScalar(1.12); hips.scale.set(1.06, 1, 1.06);
-  const me = { group, J, k, s: { ph: 0, walk: 0, blink: 2, arm: 0, t: Math.random() * 9, pet: 0, sit: 0 }, eye: (HIP + CHEST + NECK + 0.034 + 0.148) * k };
-  me.dispose = () => { group.traverse((o) => { if (o.geometry && o.geometry !== COMMON.head) o.geometry.dispose(); }); own.forEach((m) => { if (m.map && m.map !== COMMON.strawT) m.map.dispose(); m.dispose(); }); };
+  if (!B) { head.scale.setScalar(1.12); hips.scale.set(1.06, 1, 1.06); }
+  const me = { group, J, k, s: { ph: 0, walk: 0, blink: 2, arm: 0, t: Math.random() * 9, pet: 0, sit: 0 }, shut: B ? 0.62 : 0.52, eye: (B ? EYE_UP : HIP + CHEST + NECK + 0.034 + 0.148) * k };
+  me.dispose = () => { group.traverse((o) => { if (o.geometry && o.geometry !== COMMON.head && !isShared(o.geometry)) o.geometry.dispose(); }); own.forEach((m) => { if (m.map && m.map !== COMMON.strawT) m.map.dispose(); m.dispose(); }); };
   return me;
 }
 
@@ -197,11 +211,11 @@ export function posePerson(me, P, dt) {
     const a = Math.sin(q + o), c = Math.cos(q + o), up = Math.max(0, c);
     let th = -a * stride - up * 0.16 * w, sh = (up * lerp(0.75, 1.35, run) + 0.06) * w, sw = a * lerp(0.45, 0.85, run) * w, el = -(0.18 + w * 0.2 + run * 1.05 * w), out = g * 0.085, tw = 0;
     th -= duck * 0.55; sh += duck * 0.95; th = lerp(th, -1.5, sit); sh = lerp(sh, 1.45, sit); if (P.ride) { th = -1.15; sh = 1.35; } if (air) { th -= air * 0.5 * (n === "L" ? 1 : 0.3); sh += air * 0.9; }
-    J["leg" + n].rotation.set(th, 0, P.ride ? g * 0.52 : 0); J["shin" + n].rotation.x = sh; J["foot" + n].rotation.x = -(th + sh) * (w > 0.1 ? 0.55 : 1) + (sit || P.ride ? 0.1 : 0);
+    J["leg" + n].rotation.set(th, 0, P.ride ? g * 0.52 : g * 0.045 * (1 - w) * (1 - sit)); J["shin" + n].rotation.x = sh; J["foot" + n].rotation.x = -(th + sh) * (w > 0.1 ? 0.55 : 1) + (sit || P.ride ? 0.1 : 0);
     const h = s.arm; sw = lerp(sw, -0.5 - 0.02 * Math.sin(s.t * 1.7), h); el = lerp(el, -1.15, h); out = lerp(out, g * 0.1, h); tw = lerp(0, g * -0.78, h);
     if (n === "R") { sw = lerp(sw, -1.35, s.pet); el = lerp(el, -0.25 + Math.sin(s.t * 6) * 0.12 * s.pet, s.pet); if (P.wave) { sw = lerp(sw, -0.3, P.wave); out = lerp(out, -2.5, P.wave); el = lerp(el, -0.5 + Math.sin(s.t * 9) * 0.35, P.wave); } } if (P.ride) { sw = -0.7; el = -0.75; }
     J["arm" + n].rotation.set(sw, tw, out); J["fore" + n].rotation.set(el, 0, 0); J["hand" + n].rotation.set(h * -0.15, 0, 0);
   }
   if (J.skirt) { J.skirt.rotation.x = -stride * 0.1 + (sit ? -0.4 * sit : 0); J.skirt.scale.set(1, 1, 1 + w * 0.18 + sit * 0.5); }
-  s.blink -= dt; if (s.blink < -0.12) s.blink = 1.6 + Math.random() * 3.6; const shut = s.blink < 0 ? 1 : 0; J.lidL.rotation.x = J.lidR.rotation.x = lerp(-0.62, 0.52, shut);
+  s.blink -= dt; if (s.blink < -0.12) s.blink = 1.6 + Math.random() * 3.6; const shut = s.blink < 0 ? 1 : 0; if (J.under) J.under.visible = !!P.ride || s.sit > 0.2; J.lidL.rotation.x = J.lidR.rotation.x = lerp(-0.62, me.shut, shut);
 }
