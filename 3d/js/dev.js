@@ -4,7 +4,7 @@ const cv = document.getElementById("view");
 window.shot = async (name) => { step3(0.016); const b = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.88)); await fetch("/__shot/" + name + ".jpg", { method: "POST", body: b }); const i = world3.renderer.info.render; return { calls: i.calls, tris: i.triangles }; };
 window.run3 = (sec) => { for (let i = 0; i < sec * 30; i++) step3(1 / 30); };
 if (new URLSearchParams(location.search).has("watch")) {
-  const files = ["index.html", "3d.css", "../game.js", ...["boot", "main", "hud", "world", "land", "textures", "plants", "kit", "carpenter", "farms", "places", "hooks", "birds", "birdshape", "birdpaint", "flock", "people", "player", "fx", "animals", "bag", "livestock", "story", "explore", "catalog", "build", "ranch"].map((f) => `js/${f}.js`)]; let seen = null;
+  const files = ["index.html", "3d.css", "../game.js", ...["boot", "main", "hud", "world", "land", "textures", "plants", "kit", "carpenter", "farms", "places", "hooks", "birds", "birdshape", "birdpaint", "flock", "people", "player", "fx", "animals", "bag", "counts", "livestock", "story", "explore", "catalog", "build", "ranch"].map((f) => `js/${f}.js`)]; let seen = null;
   setInterval(async () => { try { const now = (await Promise.all(files.map((f) => fetch(f, { method: "HEAD", cache: "no-store" }).then((r) => r.headers.get("last-modified"))))).join("|"); if (seen && now !== seen) location.reload(); seen = now; } catch (e) { /* the server is resting */ } }, 3000);
 }
 

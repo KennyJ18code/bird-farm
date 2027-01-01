@@ -364,3 +364,11 @@ body.building .side { display: none; }
 .three button { touch-action: none; }
 .three :is(.sheet, .maker) button { touch-action: pan-y; }
 .three :is(.build-tabs, .build-row, .tree-kinds) button { touch-action: pan-x; }
+
+/* ---------- What you're carrying, next to your eggs (js/counts.js) ---------- */
+.three .hud > #basket { flex: none; max-width: none; cursor: pointer; white-space: nowrap; }
+.mats { display: flex; align-items: center; gap: 14px; margin-left: 6px; padding-left: 14px; border-left: 2px solid rgba(255, 255, 255, .22); }
+.mat { display: inline-flex; align-items: center; gap: 5px; font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.mat i { font-style: normal; font-size: 22px; } .mat b { font-weight: 900; } .mat.none { opacity: .55; } .mat.more { opacity: .8; font-size: 17px; }
+.mat.bump { animation: bump .5s cubic-bezier(.2, 1.3, .4, 1); }
+@media (max-width: 700px), (max-height: 480px) { .mats { gap: 9px; margin-left: 2px; padding-left: 9px; } .mat { font-size: 17px; gap: 3px; } .mat i { font-size: 18px; } .three .basket { padding: 0 11px 0 9px; } }

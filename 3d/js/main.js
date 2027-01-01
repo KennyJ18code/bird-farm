@@ -33,6 +33,7 @@ import { startExplore, updateExplore } from "./explore.js";
 import { startBuild, updateBuild, rebuildHome, paintNow, mode as building, buildTap } from "./build.js";
 import { startRanch, updateRanch } from "./ranch.js";
 import { X } from "./bag.js";
+import "./counts.js";
 import { makeThunder } from "./storm.js";
 import { startToys } from "./toys.js";
 import { startGuests } from "./guests.js";
