@@ -4,8 +4,8 @@
    (../style.css has all the menus)
   ================================================================
 */
-html, body { background: #9cc3dc; overflow: hidden; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
+html, body { background: #1b2114; overflow: hidden; }      /* dark, so if an iPad leaves a sliver at the bottom you don't notice */
+#view { position: fixed; left: 0; top: 0; width: 100%; height: max(100%, 100vh); height: max(100%, 100lvh); touch-action: none; outline: none; }
 .three #stage { background: none; pointer-events: none; z-index: 30; }
 .three #stage canvas { pointer-events: none; }
 .three #sky, .three #backBtn, .three #coach { display: none !important; }

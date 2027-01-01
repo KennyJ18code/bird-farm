@@ -89,12 +89,13 @@ me.onStep = (x, z, face, side, wet) => { if (wet) { for (let i = 0; i < 5; i++) 
 //  FITTING THE SCREEN, AND RUNNING SMOOTHLY
 // ================================================================
 const LEVELS = [1, 0.85, 0.72, 0.6, 0.5];          // if it's running slowly, draw a little less sharply
-const shine = (world.shine = q.get("plain") === null ? makeShine(renderer, scene3, cam, shared.uSun, shared.uSunColor) : null);
-function fit() { const d = Math.min(devicePixelRatio || 1, Q.dpr) * LEVELS[world.level]; renderer.setPixelRatio(d); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
-G3.onResize = fit; fit(); addEventListener("resize", fit);
+const shine = (world.shine = q.get("plain") === null ? makeShine(renderer, scene3, cam, shared.uSun, shared.uSunColor, shared.uMark) : null);
+let tallness = innerHeight;      // how tall the picture really is (on an iPad it can be a bit taller than the page says)
+function fit() { tallness = cv.clientHeight || innerHeight; const d = Math.min(devicePixelRatio || 1, Q.dpr) * LEVELS[world.level]; renderer.setPixelRatio(d); renderer.setSize(innerWidth, tallness, false); cam.aspect = innerWidth / tallness; cam.updateProjectionMatrix(); }
+G3.onResize = fit; fit(); addEventListener("resize", fit); new ResizeObserver(() => { if (cv.clientHeight !== tallness) fit(); }).observe(cv);
 let slow = 0, fast = 0; function tune(ms) { if (document.hidden) return; if (ms > 27) slow++; else if (ms < 18) fast++; if (slow + fast < 90) return; if (slow > 60 && world.level < LEVELS.length - 1) { world.level++; if (world.level === 2) grass.geometry.instanceCount = Math.round(Q.grass * 0.6); if (world.level === 4) { sun.castShadow = false; } fit(); } slow = fast = 0; }
 // From the farm's measuring units to a spot on the screen (for eggs flying to your basket)
-const pv = V3(); export const onScreen = (x, y, z) => { pv.set(x, y, z).project(cam); return { x: (pv.x * 0.5 + 0.5) * innerWidth, y: (-pv.y * 0.5 + 0.5) * innerHeight, front: pv.z < 1 }; };
+const pv = V3(); export const onScreen = (x, y, z) => { pv.set(x, y, z).project(cam); return { x: (pv.x * 0.5 + 0.5) * innerWidth, y: (-pv.y * 0.5 + 0.5) * tallness, front: pv.z < 1 }; };
 G3.w2s = (gx, gy) => { const x = toX(game.farm, gx), z = toZ(game.farm, gy), s = onScreen(x, floorAt(x, z, me.y + 1, 0.3) + 0.2, z); return s.front ? { x: clamp(s.x, 0, innerWidth), y: clamp(s.y, 0, innerHeight) } : { x: innerWidth / 2, y: innerHeight * 0.8 }; };
 G3.pan = (gx) => clamp((Math.cos(me.yaw) * (toX(game.farm, gx) - me.x)) / 14, -0.8, 0.8);
 
@@ -134,7 +135,7 @@ function tap(x, y) {
   if (r) { select(r.c); if (r.c.loc === "yard") { const d = Math.hypot(birdAt(r).x - me.x, birdAt(r).z - me.z); if (d < 5) pokeBird(r.c); r.c.watch = 3; if (d > 2.4) walkTo3(birdAt(r).x, birdAt(r).z, 1.3); } return; }
   select(null);      // (tapping the ground does nothing: you walk with the arrow pad, like in Minecraft)
 }
-export function groundAt(x, y, far = 90) { const d = V3((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize(), p = cam.position.clone(); let s = 0.3; for (let t = 0; t < far; t += s) { s = Math.max(0.15, t * 0.02); p.addScaledVector(d, s); const h = floorAt(p.x, p.z, p.y + 0.3, 0.3); if (p.y < h) { p.y = h; return p; } } return null; }
+export function groundAt(x, y, far = 90) { const d = V3((x / innerWidth) * 2 - 1, -(y / tallness) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize(), p = cam.position.clone(); let s = 0.3; for (let t = 0; t < far; t += s) { s = Math.max(0.15, t * 0.02); p.addScaledVector(d, s); const h = floorAt(p.x, p.z, p.y + 0.3, 0.3); if (p.y < h) { p.y = h; return p; } } return null; }
 
 // ---------- The bird you tapped, and what you can do together ----------
 let chosen = null; const bar = $("birdBar");

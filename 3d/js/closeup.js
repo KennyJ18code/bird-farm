@@ -155,7 +155,7 @@ function comeOut() {
 
 // ---------- Every frame ----------
 export function updateCloseup(dt) {
-  const e = close3.egg, T = (close3.t += dt), cam = close3.cam, asp = innerWidth / innerHeight; kick = Math.max(0, kick - dt * 2.6);
+  const e = close3.egg, T = (close3.t += dt), cam = close3.cam, asp = innerWidth / (document.getElementById("view").clientHeight || innerHeight); kick = Math.max(0, kick - dt * 2.6);
   const candle = close3.mode === "candle", D = (candle ? 4.3 : 4.9 - smooth(5.6, 7.2, after) * 1.35) * Math.max(1, 0.86 / asp), up = candle ? 0.3 : 0.62; cam.aspect = asp; const ease = 1 - Math.pow(1 - clamp(T / 0.9), 3); cam.position.set(Math.sin(T * 0.3) * 0.08, Math.sin(up) * D + 0.1, Math.cos(up) * D + (1 - ease) * 1.2); cam.lookAt(0, candle ? -0.08 : after > 2 ? lerp(-0.1, -0.02, smooth(5.6, 7.2, after)) : -0.12, 0); cam.updateProjectionMatrix();
   // the light: cozy for hatching, dark for candling
   const dim = candle ? 0.1 : 1; S3.hemi.intensity = 1.5 * dim; S3.key.intensity = 2.6 * dim * (candle ? 0.6 : 1); S3.rim.intensity = 1.5 * (candle ? 0.25 : 1); close3.scene.backgroundIntensity = candle ? 0.07 : 1; U.uCandle.value = damp(U.uCandle.value, candle ? 1 : 0, 5, dt); U.uLamp.value.set(damp(U.uLamp.value.x, lampX, 9, dt), damp(U.uLamp.value.y, lampY, 9, dt)); S3.lamp.intensity = candle ? 3.2 : 0; S3.lamp.position.set(U.uLamp.value.x * 0.7, U.uLamp.value.y * 0.7 - 0.25, -0.62);

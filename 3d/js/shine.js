@@ -25,7 +25,7 @@ const DEPTH = `uniform sampler2D tDepth; uniform vec2 uNF; uniform vec2 uTan;
 float far(vec2 p){ float d = texture2D(tDepth, p).x; return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
 vec3 spot(vec2 p){ float z = far(p); return vec3((p * 2.0 - 1.0) * uTan * z, -z); }`;
 
-export function makeShine(renderer, scene, cam, sunPos, sunColor) {
+export function makeShine(renderer, scene, cam, sunPos, sunColor, mark) {
   const gl = renderer.getContext(); if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return null;      // a very old tablet: just draw the plain picture
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), tri = new THREE.BufferGeometry(); tri.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const quad = new THREE.Mesh(tri, null), stage = new THREE.Scene(); quad.frustumCulled = false; stage.add(quad);
   const soft = (type = THREE.HalfFloatType) => new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
@@ -35,13 +35,14 @@ export function makeShine(renderer, scene, cam, sunPos, sunColor) {
 
   // ---------- 1. Soft shade ----------
   // Look at 10 dots around each dot. If they stick out in front of it, less light gets in there.
-  const mAO = pass(`${DEPTH} varying vec2 vUv; uniform vec2 uPx; uniform float uSize;
-    void main(){ vec3 P = spot(vUv); float z = -P.z; if (z > 70.0) { gl_FragColor = vec4(1.0); return; }
+  // Grass doesn't count (it marks itself with a see-through number of 0), or every blade would leave a dark squiggle on the ground.
+  const mAO = pass(`${DEPTH} varying vec2 vUv; uniform sampler2D tPic; uniform vec2 uPx; uniform float uSize;
+    void main(){ vec3 P = spot(vUv); float z = -P.z; bool lawn = z < 50.0; float me = lawn ? texture2D(tPic, vUv).a : 1.0; if (z > 70.0 || me < 0.05) { gl_FragColor = vec4(1.0); return; }
       vec3 r = spot(vUv + vec2(uPx.x, 0.0)) - P, l = P - spot(vUv - vec2(uPx.x, 0.0)), t = spot(vUv + vec2(0.0, uPx.y)) - P, b = P - spot(vUv - vec2(0.0, uPx.y));
       vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
       float size = uSize * (1.0 + z * 0.03), spin = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))), sum = 0.0; vec2 R = min(vec2(0.16), size / (uTan * z * 2.0));
-      for (int i = 0; i < 10; i++) { float f = (float(i) + 0.5) / 10.0, a = spin + f * 15.08; vec3 v = spot(vUv + vec2(cos(a), sin(a)) * R * f) - P; float d2 = dot(v, v); sum += max(0.0, dot(v, N) - 0.012 * z * 0.25 - 0.02) / (d2 + 0.03) * pow(max(0.0, 1.0 - d2 / (size * size * 1.6)), 2.0); }
-      gl_FragColor = vec4(mix(clamp(1.0 - sum * 0.2 * size, 0.0, 1.0), 1.0, smoothstep(40.0, 70.0, z))); }`, { tDepth: depth, uNF: nf, uTan: tan, uPx: u(new THREE.Vector2()), uSize: u(LOOK.shadeSize) });
+      for (int i = 0; i < 10; i++) { float f = (float(i) + 0.5) / 10.0, a = spin + f * 15.08; vec2 at = vUv + vec2(cos(a), sin(a)) * R * f; vec3 v = spot(at) - P; float d2 = dot(v, v); sum += (lawn ? texture2D(tPic, at).a : 1.0) * max(0.0, dot(v, N) - 0.012 * z * 0.25 - 0.02) / (d2 + 0.03) * pow(max(0.0, 1.0 - d2 / (size * size * 1.6)), 2.0); }
+      gl_FragColor = vec4(mix(clamp(1.0 - sum * 0.2 * size * me, 0.0, 1.0), 1.0, smoothstep(40.0, 70.0, z))); }`, { tDepth: depth, tPic: u(main.texture), uNF: nf, uTan: tan, uPx: u(new THREE.Vector2()), uSize: u(LOOK.shadeSize) });
   const mBlur = pass(`${DEPTH} varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uDir;
     void main(){ float z = far(vUv), s = 0.0, w = 0.0; for (int i = -3; i <= 3; i++) { vec2 p = vUv + uDir * float(i); float k = exp(-float(i * i) * 0.14) * max(0.0, 1.0 - abs(far(p) - z) / (0.06 * z + 0.05)) + 1e-4; s += texture2D(tMap, p).r * k; w += k; } gl_FragColor = vec4(s / w); }`, { tDepth: depth, uNF: nf, uTan: tan, tMap: u(null), uDir: u(new THREE.Vector2()) });
 
@@ -77,7 +78,7 @@ export function makeShine(renderer, scene, cam, sunPos, sunColor) {
 
   // parts: { shade, glow, beams } — which extras to do. sun: how strong the sunshine is, 0 to 1
   return { look: LOOK, main, draw(parts, sun) {
-    fit(); const clean = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate, O = mOut.uniforms; renderer.setRenderTarget(main); renderer.render(scene, cam); renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+    fit(); const clean = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate, O = mOut.uniforms; renderer.setRenderTarget(main); mark.value = 1; renderer.render(scene, cam); mark.value = 0; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
     nf.value.set(cam.near, cam.far); tan.value.y = Math.tan((cam.fov * Math.PI) / 360); tan.value.x = tan.value.y * cam.aspect;
     if (parts.shade) { mAO.uniforms.uPx.value.set(1 / w, 1 / h); draw(mAO, ao); const B = mBlur.uniforms; B.tMap.value = ao.texture; B.uDir.value.set(2 / w, 0); draw(mBlur, ao2); B.tMap.value = ao2.texture; B.uDir.value.set(0, 2 / h); draw(mBlur, ao); }
     if (parts.glow) { const D = mDown.uniforms, U = mUp.uniforms; let from = main, fw = w, fh = h; for (let i = 0; i < N; i++) { D.tMap.value = from.texture; D.uPx.value.set(1 / fw, 1 / fh); D.uFirst.value = i ? 0 : 1; draw(mDown, down[i]); from = down[i]; fw = from.width; fh = from.height; } from = down[N - 1]; for (let i = N - 2; i >= 0; i--) { U.tMap.value = from.texture; U.uPx.value.set(1 / from.width, 1 / from.height); U.tAdd.value = down[i].texture; draw(mUp, up[i]); from = up[i]; } }

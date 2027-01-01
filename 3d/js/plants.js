@@ -86,7 +86,7 @@ export function makeGrass(scene, count, radius) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uTuft: { value: real }, uYards: { value: yards }, uRadius: { value: radius } });
     s.vertexShader = s.vertexShader.replace("#include <common>", /* glsl */`#include <common>
-      attribute vec4 aPos, aInst; uniform vec3 uCam; uniform float uTime, uWind, uRadius; uniform vec4 uYards[4]; varying float vT; varying vec2 vP; varying float vSeed;
+      attribute vec4 aPos, aInst; uniform vec3 uCam; uniform float uTime, uWind, uRadius, uSnow; uniform vec4 uYards[4]; varying float vT; varying vec2 vP; varying float vSeed;
       #ifdef TUFTS
       attribute vec2 aUv; varying vec2 vU; varying float vFar, vBare;
       #endif
@@ -100,13 +100,14 @@ export function makeGrass(scene, count, radius) {
       float tall = mix(0.17, 0.5, n1 * n1 * 1.6) * (0.75 + 0.5 * aInst.w);
       for (int i = 0; i < 4; i++) { vec2 d = abs(p2 - uYards[i].xy) - uYards[i].zw; tall = mix(tall * 0.34, tall, smoothstep(-0.8, 1.2, max(d.x, d.y))); }
       tall *= mix(0.6, 1.0, smoothstep(0.35, 0.9, mk.a)) * keep * smoothstep(rad, rad * 0.68, dist);
+      tall *= step(uSnow * 0.72, fract(aInst.w * 71.0));      // only some of the grass pokes out of the snow
       float cs = cos(aInst.z), sn = sin(aInst.z); vec3 q = aPos.xyz; q.xz = mat2(cs, -sn, sn, cs) * q.xz;
       #ifdef TUFTS
-      float bare = smoothstep(0.12, 0.45, max(mk.r, max(mk.g, mk.b))); tall = max(tall, 0.17 * bare) * step(0.03, tall) * step(bare * 0.55, fract(aInst.w * 53.0));      // tufts on bare dirt stand up, so they don't look like stickers
+      float bare = smoothstep(0.12, 0.45, max(mk.r, max(mk.g, mk.b))); vBare = bare; bare = max(bare, uSnow * 0.9); tall = max(tall, 0.17 * bare) * step(0.03, tall) * step(bare * 0.55, fract(aInst.w * 53.0));      // tufts on bare dirt stand up, so they don't look like stickers
       float wild = 0.0; for (int i = 0; i < 4; i++) { vec2 d = abs(p2 - uYards[i].xy) - uYards[i].zw; wild += 1.0 - smoothstep(-0.8, 1.2, max(d.x, d.y)); } wild = 1.0 - min(wild, 1.0);
       float pick = fract(aInst.w * 37.0 + n2 * 1.7), cell = pick < mix(0.93, 0.5, wild) ? 0.0 : pick < mix(1.1, 0.78, wild) ? 1.0 : pick < 0.93 ? 2.0 : 3.0;
-      if (bare > 0.35) { cell = pick < 0.35 ? 1.0 : pick < 0.6 ? 2.0 : 3.0; tall *= 1.5; }
-      vU = (vec2(mix(0.004, 0.996, aUv.x), mix(0.006, 0.994, aUv.y)) + vec2(mod(cell, 2.0), 1.0 - floor(cell * 0.5))) * 0.5; vFar = dist; vBare = bare;
+      if (bare > 0.35) { cell = pick < 0.35 ? 1.0 : pick < 0.6 ? 2.0 : 3.0; tall *= mix(1.5, 0.8, uSnow); }
+      vU = (vec2(mix(0.004, 0.996, aUv.x), mix(0.006, 0.994, aUv.y)) + vec2(mod(cell, 2.0), 1.0 - floor(cell * 0.5))) * 0.5; vFar = dist;
       q.xz *= (0.24 + tall * 1.1) * (1.0 - bare * 0.5) * (0.8 + 0.4 * fract(aInst.w * 91.0)) * (1.0 + dist * 0.04); q.y *= tall * 1.75 + 0.03 * step(0.03, tall);
       #else
       q.xz *= (0.7 + tall) * (1.0 + dist * 0.085); q.y *= tall;
@@ -118,7 +119,7 @@ export function makeGrass(scene, count, radius) {
       vec2 away = p2 - c2; float al = length(away); q.xz += away / max(al, 0.01) * smoothstep(0.9, 0.1, al) * aPos.w * tall * 0.5;
       vec3 transformed = vec3(p2.x, landH(p2) - 0.02, p2.y) + q; if (tall < 0.03) transformed = vec3(0.0, -99.0, 0.0);
       vT = aPos.w; vP = p2; vSeed = aInst.w;`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vT; varying vec2 vP; varying float vSeed; uniform float uSnow;
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vT; varying vec2 vP; varying float vSeed; uniform float uSnow, uMark;
 #ifdef TUFTS
 uniform sampler2D uTuft; varying vec2 vU; varying float vFar, vBare;
 #endif
@@ -132,7 +133,8 @@ ${GLSL_GRASS}`)
       gc = grassTint(vP) * (0.82 + 0.34 * texture2D(uNoise, vP * 0.008 + 0.5).g) * mix(clamp(real, 0.3, 2.6), clamp(real, 0.3, 1.15) * vec3(0.74, 0.66, 0.7), vBare) * mix(0.9, 1.15, vT) * (0.86 + 0.28 * vSeed);
       #endif
       diffuseColor.rgb = mix(gc, vec3(0.86, 0.9, 0.96), uSnow * smoothstep(0.1, 0.9, vT + 0.25));`)
-      .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
+      .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;")
+      .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n gl_FragColor.a = 1.0 - uMark;");
   };
   const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false; m.receiveShadow = true; m.name = "grass";

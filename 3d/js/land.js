@@ -19,7 +19,8 @@ export function clearGrass(rects) {       // rects: a list of [middle x, middle 
   clearData.fill(0); for (const [x, z, w, d] of rects) for (let j = cellOf(z - d / 2); j <= cellOf(z + d / 2); j++) for (let i = cellOf(x - w / 2); i <= cellOf(x + w / 2); i++) if (i >= 0 && j >= 0 && i < CN && j < CN) clearData[j * CN + i] = 255; clearTex.needsUpdate = true;
 }
 export const isClear = (x, z) => clearData[clamp(cellOf(z), 0, CN - 1) * CN + clamp(cellOf(x), 0, CN - 1)] > 0;
-export const shared = {
+export const shared = { uMark: { value: 0 },      // (uMark: 1 while shine.js wants to know which dots are grass)
+ 
   uTime: { value: 0 }, uWind: { value: 1 }, uNoise: { value: null }, uHeights: { value: null }, uMask: { value: null }, uClear: { value: clearTex },
   uGrassA: { value: new THREE.Color("#52702c") }, uGrassB: { value: new THREE.Color("#8a9248") },   // lush and dry grass colors
   uSnow: { value: 0 }, uWet: { value: 0 },
