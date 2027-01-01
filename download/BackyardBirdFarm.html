@@ -2534,9 +2534,23 @@ function freshName() {
   return free.length ? pick(free) : pick(NAMES) + " " + randInt(2, 99);
 }
 
+// Every bird has its own number. A bird from a saved game gets its old number
+// back, because babies, pedigrees and broody hens remember each other by it.
+const savedIds = new Set();
+function claimId(id) {
+  if (savedIds.has(id)) { savedIds.delete(id); return id; }   // each number is only given out once
+  return nextId++;
+}
+// Before loading: note every bird's old number, and start new numbers after them all
+function reserveIds(farmsData) {
+  savedIds.clear();
+  for (const id of FARM_ORDER) for (const b of arr(farmsData[id] && farmsData[id].birds)) {
+    if (b && Number.isSafeInteger(b.id) && b.id > 0) { savedIds.add(b.id); nextId = Math.max(nextId, b.id + 1); }
+  }
+}
 function makeBird(o = {}) {
   return {
-    id: nextId++,
+    id: claimId(o.id),
     breed: BREEDS[o.breed] ? o.breed : "rir",
     name: o.name || (o.sex === "rooster" ? roosterName() : freshName()),
     x: o.x == null ? view.W * 0.5 : o.x,
@@ -10818,6 +10832,7 @@ function serializeFarm(id) {
     yard: st.yard.map((d) => ({ id: d.id, x: d.x, g: d.g })),
     broody: st.broody || [],
     birds: st.birds.filter((c) => !c.leaving).map((c) => ({
+      id: c.id,                // so mamas and babies still know each other next time
       breed: c.breed, name: c.name, x: c.x, y: c.y, growth: c.growth, food: c.food, water: c.water,
       joy: c.joy, laid: c.laid, eggClock: c.eggClock, loc: c.loc === "yard" ? "yard" : "coop", needsSpot: c.needsSpot, hat: c.hat || null,
       sex: c.sex, known: c.sexKnown, geno: genoOf(c), cross: c.cross || undefined,
@@ -10892,6 +10907,7 @@ function applyFarm(id, s) {
     if (old) b = Object.assign({}, b, { breed: "mix", cross: old.name, fromParents: old });
     if (!b || !BREEDS[b.breed] || farmOfBreed(b.breed) !== id) continue;
     const c = makeBird({
+      id: b.id,
       breed: b.breed,
       name: typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, 16) : undefined,
       x: clampX(num(b.x, view.W * 0.5)), y: clampY(num(b.y, view.H * 0.7)),
@@ -10905,7 +10921,7 @@ function applyFarm(id, s) {
     });
     c.needsSpot = !!b.needsSpot;
     c.hat = HATS.some((h) => h.id && h.id === b.hat) ? b.hat : null;
-    c.momId = num(b.momId, -1); c.molt = Math.floor(num(b.molt, 0, 0, 1e6)); c.moltYear = num(b.moltYear, -1);
+    c.momId = b.id ? num(b.momId, -1) : -1; c.molt = Math.floor(num(b.molt, 0, 0, 1e6)); c.moltYear = num(b.moltYear, -1);
     c.shownDay = num(b.shownDay, -1); c.ribbons = Math.floor(num(b.ribbons, 0, 0, 999)); c.broody = !!b.broody;
     c.loc = b.loc === "coop" && isBedtime() ? "coop" : "yard";
     st.birds.push(c);
@@ -10936,6 +10952,12 @@ function applyFarm(id, s) {
       mom: cleanRec(e.mom) || { breed: e.breed, sex: "hen", name: "", id: -1, geno: null }, dad: cleanRec(e.dad),
     })),
   }));
+  // Farms saved before birds kept their numbers: match each waiting nest to a broody hen
+  for (const r of st.broody) {
+    if (st.birds.some((c) => c.id === r.hen && c.broody)) continue;
+    const hen = st.birds.find((c) => c.broody && !st.broody.some((x) => x.hen === c.id));
+    if (hen) r.hen = hen.id;
+  }
   for (const c of st.birds) if (c.broody && !st.broody.some((r) => r.hen === c.id)) c.broody = false;
 }
 
@@ -10964,6 +10986,7 @@ function applySave(d) {
     weather.next = num(d.weather.next, 120, 10, 400);
   }
   const saved = d.farms && typeof d.farms === "object" ? d.farms : {};
+  reserveIds(saved);
   applyFarm("backyard", saved.backyard);    // first, so the coop size is known
   layoutInterior();
   for (const id of FARM_ORDER) if (id !== "backyard") applyFarm(id, saved[id]);
